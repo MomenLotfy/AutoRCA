@@ -29,7 +29,12 @@ import sys
 from pathlib import Path
 
 from collectors.file_collector import FileCollector, FileCollectorError
-from collectors.git_collector import GitCollector, GitCollectorError
+from collectors.git_collector import (
+    GitCollector,
+    GitCollectorError,
+    GitRefValidationError,
+    validate_commit_ref,
+)
 from pipeline import AnalysisPipeline, PipelineInput
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
@@ -72,6 +77,9 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector) -> di
     if not args.no_diff:
         try:
             sources["git_diff"] = git_collector.collect_diff(commit=args.commit)
+        except GitRefValidationError as e:
+            # مدخل غير صالح مش "تحذير ونتخطى" — لازم يفشل بخطأ واضح.
+            raise CLIError(f"قيمة --commit غير صالحة: {e}") from e
         except GitCollectorError as e:
             print(f"[warn] git diff collection skipped: {e}", file=sys.stderr)
 
@@ -92,6 +100,13 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector) -> di
 
 
 def run_analyze(args: argparse.Namespace) -> int:
+    if args.commit is not None:
+        try:
+            args.commit = validate_commit_ref(args.commit)
+        except GitRefValidationError as e:
+            print(f"[error] قيمة --commit غير صالحة: {e}", file=sys.stderr)
+            return 1
+
     try:
         git_collector = GitCollector(args.repo)
     except GitCollectorError as e:
