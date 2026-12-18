@@ -91,9 +91,46 @@ def looks_like_base64_credential(value: str) -> bool:
     return any(ch.isdigit() or ch in "+/=" for ch in candidate)
 
 
+# مراجع متغيرات البيئة: القيمة هنا اسم متغير مش سر، والاستثناء محدود ومقصود
+# عشان ما نكسرش كود سليم زي secret = os.environ["SECRET_KEY"]. أي شكل تاني
+# بيفضل fail-closed (بيتنقى). الأسرار الحقيقية اللي جوه الأقواس بتتنقى بقواعدها
+# الخاصة (aws_access_key_id / api_key / jwt ...) اللي بتتنفذ قبل قاعدة الإسناد.
+_REFERENCE_PREFIXES = (
+    "os.environ[",
+    "os.environ.get(",
+    "os.environ.setdefault(",
+    "os.getenv(",
+    "environ[",
+    "environ.get(",
+    "getenv(",
+    "System.getenv(",
+    "process.env.",
+    "process.env[",
+    "import.meta.env.",
+    "env[",
+    "env.get(",
+)
+
+
+def looks_like_reference(value: str) -> bool:
+    """
+    True لو القيمة مرجع لمتغير بيئة مش قيمة سر.
+
+    الشرط إن البادئة معروفة بالكامل، زي os.environ[ أو os.getenv( أو
+    process.env. — القيمة اللي بتلتقطها القاعدة بتبقى مقطوعة عند علامة
+    التنصيص، فالبادئة نفسها هي اللي بتتفحص.
+    """
+    candidate = value.strip().strip("\"'")
+    if not candidate:
+        return False
+    return any(candidate.startswith(prefix) for prefix in _REFERENCE_PREFIXES)
+
+
 def _replace_value_of_assignment(match: "re.Match[str]") -> Optional[str]:
     """يستبدل قيمة الإسناد فقط، ويحتفظ باسم المتغير والمساواة كما هي."""
     value = match.group("value")
+    if looks_like_reference(value):
+        return None
     if not looks_like_secret(value):
         return None
     return f"{match.group('prefix')}{ASSIGNMENT_TOKEN}"
