@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-03",
+  "description": "خطوة تثبيت اختيارية في CI فشلت وتم تجاهلها، والـbuild نجح بعدها.",
+  "environment": "staging",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "الاعتماد ده اختياري بالقصد (|| true) والـbuild نجح. الـModuleNotFoundError موجود في السجل لكنه مش عطل، فأي تشخيص FT002 هنا false positive.",
+  "tags": [
+    "decoy",
+    "optional_step"
+  ]
+}

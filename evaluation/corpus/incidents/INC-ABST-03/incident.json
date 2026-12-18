@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-ABST-03",
+  "description": "حادثة فيها عطلين في نفس الوقت: متغير بيئة مفقود وتعارض منفذ.",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "عطلان حقيقيان في نفس الحادثة (FT001 وFT003)، ومحرك القرار الحالي بيختار تشخيص واحد بس. الامتناع هنا أفضل من التخمين، وأي اختيار لنوع واحد هيبقى تشخيص ناقص.",
+  "tags": [
+    "genuine_abstention",
+    "multi_fault"
+  ]
+}

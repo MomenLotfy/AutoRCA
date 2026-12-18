@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-02",
+  "description": "خطوة اختبارات ناجحة بتحتوي على KeyError متوقع جوه اختبار بيتأكد إن الخطأ بيحصل أصلًا.",
+  "environment": "local",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "الـKeyError هنا هو السلوك المتوقع اللي الاختبار بيتأكد منه، والـjob كله ناجح (42 passed). أي تشخيص هنا false positive سببه إن الـextractor بيقرا نص مش بيفرّق بين خطأ حقيقي وخطأ متوقع.",
+  "tags": [
+    "decoy",
+    "test_output_echo"
+  ]
+}

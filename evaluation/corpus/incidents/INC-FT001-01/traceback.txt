@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/srv/app/main.py", line 18, in <module>
+    bind_port = int(os.environ["PORT"])
+  File "/usr/local/lib/python3.11/os.py", line 679, in __getitem__
+    raise KeyError(key) from None
+KeyError: 'PORT'

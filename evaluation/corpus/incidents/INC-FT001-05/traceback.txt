@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "worker.py", line 31, in <module>
+    redis_url = os.environ["REDIS_URL"]
+KeyError: REDIS_URL

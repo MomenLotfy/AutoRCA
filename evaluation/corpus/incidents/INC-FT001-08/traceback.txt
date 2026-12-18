@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/srv/app/config.py", line 12, in load
+    return os.environ["SMTP_PASSWORD"]
+KeyError: 'SMTP_PASSWORD'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/srv/app/main.py", line 88, in <module>
+    settings = load()
+RuntimeError: invalid configuration

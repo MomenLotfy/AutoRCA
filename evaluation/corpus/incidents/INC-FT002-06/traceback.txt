@@ -1,0 +1,5 @@
+Error: Cannot find module 'left-pad'
+Require stack:
+- /app/lib/format.js
+- /app/index.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1075:15)

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT004-01",
+  "description": "استيراد اسم مش موجود من مكتبة مثبتة (ImportError: cannot import name) بعد ترقية.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT004 (import_error) موجود في الـtaxonomy بحالة planned، ومفيش له قاعدة تصنيف ولا extractor. المكتبة مثبتة والخطأ في الـAPI بتاعها، فهو مش FT002. المتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft004"
+  ]
+}

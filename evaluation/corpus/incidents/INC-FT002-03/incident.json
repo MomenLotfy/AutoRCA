@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT002-03",
+  "description": "خدمة Node.js بترفض الإقلاع لأن express مش موجود في node_modules.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT002",
+    "root_cause_label": "missing_dependency",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "module_not_found_error",
+        "file": "/app/src/server.js"
+      }
+    ]
+  },
+  "rationale": "نفس النوع بلغة تانية: Node بترجع Cannot find module، والـextractor بيغطي الصيغتين، فالنتيجة المفروضة FT002.",
+  "tags": [
+    "supported",
+    "ft002",
+    "node"
+  ]
+}

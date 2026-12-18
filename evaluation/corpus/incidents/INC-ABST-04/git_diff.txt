@@ -1,0 +1,10 @@
+diff --git a/app/utils.py b/app/utils.py
+index 111aaa1..222bbb2 100644
+--- a/app/utils.py
++++ b/app/utils.py
+@@ -12,6 +12,7 @@ def parse(payload):
+     if payload is None:
+         return {}
+-    return json.loads(payload)
++    data = json.loads(payload)
++    return data

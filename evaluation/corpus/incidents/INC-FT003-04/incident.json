@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-04",
+  "description": "تطبيق جرّب منفذين واتنين كانوا محجوزين، فظهرت رسالتين EADDRINUSE.",
+  "environment": "production",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "دليلان على نفس النوع في نفس المصدر بمنفذين مختلفين: المفروض يتحسبوا دليلين (بصمات مختلفة) والثقة ترتفع.",
+  "tags": [
+    "supported",
+    "ft003",
+    "multi_evidence"
+  ]
+}

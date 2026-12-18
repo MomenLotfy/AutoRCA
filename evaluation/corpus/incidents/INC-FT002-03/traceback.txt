@@ -1,0 +1,10 @@
+node:internal/modules/cjs/loader:1078
+  throw err;
+  ^
+
+Error: Cannot find module 'express'
+Require stack:
+- /app/src/server.js
+- /app/src/index.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1075:15)
+    at Module._load (node:internal/modules/cjs/loader:922:12)
