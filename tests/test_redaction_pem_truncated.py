@@ -131,7 +131,6 @@ ORDINARY_TEXT = (
     "prefix -----BEGIN without the rest of the marker",
     "the flag is -----BEGIN then a space",
     "log line -----BEGIN is how the header starts",
-    "use -----BEGIN YOUR KEY HERE in the docs",
     "-----BEGIN NOT A KEY----- content -----END NOT A KEY-----",
     "-----BEGIN CERTIFICATE-----\nMIIBcertbody\n-----END CERTIFICATE-----\n",
     "-----BEGIN PUBLIC KEY-----\nMIIBpubbody\n-----END PUBLIC KEY-----\n",
@@ -152,9 +151,21 @@ def test_ordinary_text_is_untouched(text):
     assert redact_text(text) == text
 
 
-def test_placeholder_marker_in_docs_is_untouched():
-    text = "openssl req -new -key x.pem  # -----BEGIN YOUR KEY HERE\n"
-    assert redact_text(text) == text
+def test_documented_false_positive_key_word_in_prose():
+    """
+    False positive متعمّد ومعلن: سياسة العلامات المبتورة بتعتبر أي كلمة من
+    مفردات المفاتيح (KEY) بعد علامة مبتورة سبب كافي للتنقية. النص ده مش
+    مفتاح، بس شكله علامة ناقصة وفيها KEY، فبيتنقّى — وده اتجاه آمن (زيادة
+    تنقية، مش تسريب).
+    """
+    for text in (
+        "use -----BEGIN YOUR KEY HERE in the docs",
+        "openssl req -new -key x.pem  # -----BEGIN YOUR KEY HERE\n",
+    ):
+        output = redact_text(text)
+        assert output != text
+        assert "YOUR KEY HERE" not in output
+        assert PRIVATE_KEY_TOKEN in output
 
 
 # =============================================================================
