@@ -38,6 +38,9 @@ form.addEventListener("submit", async (event) => {
   const token = String(data.token || "").trim();
   delete data.token;
   data.no_diff = form.no_diff.checked;
+  // الخادم بيفرّق بين "مفيش commit" و"commit فاضي" (الفاضي 400)، فالحقل
+  // الفاضي بيتبعت مش موجود بدل ما يتبعت كنص فاضي.
+  if (typeof data.commit === "string" && !data.commit.trim()) delete data.commit;
 
   submitButton.disabled = true;
   submitButton.textContent = "Running analysis…";
