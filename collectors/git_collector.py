@@ -108,18 +108,25 @@ class GitCollector:
         لو مفيش commit: بيرجّع diff آخر commit في الـ history (HEAD~1..HEAD)
         — أقرب افتراض معقول لـ "آخر تغيير أدى للفشل" لما مفيش commit محدد صراحة.
 
-        قيمة commit بتتحقق قبل ما تتحوّل لـ argv. --no-ext-diff و --no-textconv
-        بيمنعوا أي external diff driver أو textconv متعرّف في إعدادات
-        الـ repository نفسه من إنه يتنفّذ، و "--" بيقفل مسار الـ pathspec.
+        قيمة commit بتتحقق قبل ما تتحوّل لـ argv، وأي قيمة غير None بتمر على
+        validate_commit_ref — حتى "" والمسافات، اللي كانت زمان بتسقط على مسار
+        الـ default بدل ما تترفض. مفيش str() تحويل قبل التحقق.
+
+        --no-ext-diff و --no-textconv موجودين في المسارين (الـ default والـ
+        commit) عشان أي external diff driver أو textconv متعرّف في إعدادات
+        الـ repository نفسه ما يتنفّذش في الحالتين، و "--" بيقفل مسار الـ pathspec.
         """
-        if commit is not None and str(commit).strip():
+        if commit is None:
+            args = [
+                "git", "-C", self.repo_path, "diff",
+                "--no-ext-diff", "--no-textconv", "HEAD~1", "HEAD",
+            ]
+        else:
             ref = validate_commit_ref(commit)
             args = [
                 "git", "-C", self.repo_path, "show", "--format=",
                 "--no-ext-diff", "--no-textconv", ref, "--",
             ]
-        else:
-            args = ["git", "-C", self.repo_path, "diff", "HEAD~1", "HEAD"]
 
         result = subprocess.run(args, capture_output=True, text=True)
         if result.returncode != 0:
