@@ -1,83 +1,147 @@
 const form = document.querySelector("#analysis-form");
-const button = document.querySelector("#submit-button");
+const submitButton = document.querySelector("#submit-button");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
+const emptyState = document.querySelector("#empty-state");
 
-const text = (id, value) => { document.querySelector(id).textContent = value ?? "—"; };
-const showStatus = (message, kind) => {
+const SOURCE_LABELS = {
+  traceback: "Application traceback",
+  git_diff: "Git diff",
+  docker_output: "Docker output",
+  ci_log: "CI log",
+  test_output: "Test output",
+};
+
+const text = (selector, value) => {
+  const node = document.querySelector(selector);
+  if (node) node.textContent = value ?? "—";
+};
+
+const setStatus = (message, kind) => {
   status.hidden = false;
-  status.className = `status ${kind || ""}`;
+  status.dataset.kind = kind || "notice";
   status.textContent = message;
 };
 
+const clearStatus = () => {
+  status.hidden = true;
+  status.textContent = "";
+  delete status.dataset.kind;
+};
+
+const humanize = (label) => String(label || "").replace(/_/g, " ");
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  button.disabled = true;
-  button.querySelector("span").textContent = "Analyzing real data…";
-  results.hidden = true;
-  showStatus("Collecting Git and file evidence, then requesting a validated explanation…", "loading");
+
   const data = Object.fromEntries(new FormData(form).entries());
+  const token = String(data.token || "").trim();
+  delete data.token;
   data.no_diff = form.no_diff.checked;
 
+  submitButton.disabled = true;
+  submitButton.textContent = "Running analysis…";
+  form.setAttribute("aria-busy", "true");
+  results.hidden = true;
+  setStatus(
+    "Reading the Git diff and the log files, classifying evidence, then asking the model to explain the decision.",
+    "loading",
+  );
+
   try {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["X-AutoRCA-Token"] = token;
+
     const response = await fetch("/api/analyze", {
       method: "POST",
-      headers: {"Content-Type": "application/json"},
+      headers,
       body: JSON.stringify(data),
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Analysis failed.");
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `The server answered ${response.status}.`);
+
+    clearStatus();
     render(payload);
-    status.hidden = true;
   } catch (error) {
-    showStatus(error.message, "error");
+    setStatus(error.message || "The analysis could not run.", "error");
   } finally {
-    button.disabled = false;
-    button.querySelector("span").textContent = "Run analysis";
+    submitButton.disabled = false;
+    submitButton.textContent = "Run analysis";
+    form.removeAttribute("aria-busy");
   }
 });
 
 function render(payload) {
-  const d = payload.deterministic;
-  const r = payload.final_rca;
-  text("#incident-id", d.analysis_id);
-  text("#environment-badge", d.environment.toUpperCase());
-  text("#root-cause", d.root_cause);
-  text("#confidence-value", d.confidence == null ? "—" : `${Math.round(d.confidence * 100)}%`);
-  text("#severity", d.severity ? d.severity.toUpperCase() : "—");
-  text("#commit-sha", d.commit_sha);
-  text("#repository", d.repository);
+  const decision = payload.deterministic || {};
+  const explanation = payload.final_rca || null;
+  const confidence = typeof decision.confidence === "number" ? decision.confidence : null;
+
+  text("#incident-id", decision.analysis_id);
+  text("#footer-analysis-id", decision.analysis_id);
+  text("#environment-badge", String(decision.environment || "—").toUpperCase());
+  text("#root-cause", decision.root_cause ? humanize(decision.root_cause) : "No root cause above the threshold");
+  text("#confidence-value", confidence === null ? "—" : `${Math.round(confidence * 100)}%`);
+  text("#severity", decision.severity ? String(decision.severity).toUpperCase() : "—");
+  text("#commit-sha", decision.commit_sha ? String(decision.commit_sha).slice(0, 12) : "—");
+  text("#repository", decision.repository);
+
+  const meter = document.querySelector("#confidence-meter");
+  if (meter) meter.style.width = `${confidence === null ? 0 : Math.max(0, Math.min(1, confidence)) * 100}%`;
 
   const evidence = document.querySelector("#evidence-list");
   evidence.replaceChildren();
-  (d.evidence || []).forEach((item) => {
+  const items = Array.isArray(decision.evidence) ? decision.evidence : [];
+  if (items.length === 0) {
     const row = document.createElement("div");
-    row.className = "evidence";
-    const marker = document.createElement("span");
-    marker.className = "evidence-marker";
-    marker.textContent = "✓";
-    const copy = document.createElement("div");
-    const source = document.createElement("strong");
-    source.textContent = item.source || "Evidence";
-    const reference = document.createElement("small");
-    reference.textContent = item.raw_reference || item.id;
-    copy.append(source, reference);
-    row.append(marker, copy);
+    row.className = "evidence evidence--empty";
+    row.textContent = "No evidence matched the classification rules in this input.";
     evidence.append(row);
-  });
+  } else {
+    items.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "evidence";
 
-  const explanation = r?.explanation;
-  const fix = r?.fix;
-  text("#explanation", explanation?.summary);
-  text("#reasoning", explanation?.reasoning);
-  text("#fix-description", fix?.description);
-  const steps = document.querySelector("#fix-steps");
-  steps.replaceChildren();
-  (fix?.steps || []).forEach((step) => {
-    const item = document.createElement("li");
-    item.textContent = step;
-    steps.append(item);
-  });
+      const marker = document.createElement("span");
+      marker.className = "evidence__marker";
+      marker.textContent = "+";
+
+      const copy = document.createElement("div");
+      const source = document.createElement("strong");
+      source.textContent = SOURCE_LABELS[item.source] || item.source || "Evidence";
+      const reference = document.createElement("small");
+      reference.textContent = item.raw_reference || item.id;
+      copy.append(source, reference);
+
+      row.append(marker, copy);
+      evidence.append(row);
+    });
+  }
+
+  const aiContent = document.querySelector("#ai-content");
+  const aiUnavailable = document.querySelector("#ai-unavailable");
+  const hasExplanation = Boolean(explanation && explanation.explanation);
+
+  aiContent.hidden = !hasExplanation;
+  aiUnavailable.hidden = hasExplanation;
+  text("#ai-heading", hasExplanation ? "What happened, and what to do" : "Model explanation not generated");
+
+  if (hasExplanation) {
+    text("#explanation", explanation.explanation.summary);
+    text("#reasoning", explanation.explanation.reasoning);
+    text("#fix-description", explanation.fix && explanation.fix.description);
+
+    const steps = document.querySelector("#fix-steps");
+    steps.replaceChildren();
+    ((explanation.fix && explanation.fix.steps) || []).forEach((step) => {
+      const item = document.createElement("li");
+      item.textContent = step;
+      steps.append(item);
+    });
+  } else {
+    text("#llm-error", payload.llm_error || "");
+  }
+
+  emptyState.hidden = true;
   results.hidden = false;
-  results.scrollIntoView({behavior: "smooth", block: "start"});
+  results.scrollIntoView({ behavior: "smooth", block: "start" });
 }

@@ -3,103 +3,175 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>AutoRCA — Incident Analysis</title>
+    <title>AutoRCA — incident analysis</title>
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <main class="shell">
-      <header class="hero">
-        <div class="eyebrow">DEVOPS INCIDENT INTELLIGENCE</div>
-        <h1>Auto<span>RCA</span></h1>
-        <p>Evidence-based root cause analysis. Deterministic decisions, AI-powered explanations.</p>
+    <div class="page">
+      <header class="masthead">
+        <div class="masthead__identity">
+          <span class="mark">Auto<b>RCA</b></span>
+          <span class="masthead__note">Evidence-based root cause analysis</span>
+        </div>
+        <p class="masthead__policy">The rule engine decides. The model only explains.</p>
       </header>
 
-      <section class="panel form-panel">
-        <div class="section-heading">
-          <div>
-            <div class="eyebrow">REAL INCIDENT INPUT</div>
-            <h2>Analyze an incident</h2>
-          </div>
-          <span class="live-pill"><i></i> LOCAL ANALYSIS</span>
-        </div>
-        <form id="analysis-form">
-          <div class="grid two">
-            <label>Git repository path
-              <input name="repo" required placeholder="/path/to/real/git/repository">
-              <small>Must be a local Git repository.</small>
+      <section class="intro">
+        <p class="eyebrow">REAL INCIDENT INPUT</p>
+        <h1>Read one failure from its own evidence.</h1>
+        <p class="lede">Point AutoRCA at a local Git repository and the logs the failure produced. It collects the diff and the logs, classifies what it finds, weighs the evidence, and returns one root cause with a confidence score. Every step is written down, so you can disagree with it.</p>
+      </section>
+
+      <form id="analysis-form" class="card form" novalidate>
+        <fieldset>
+          <legend>Incident sources</legend>
+          <div class="field-grid">
+            <label class="field field--wide">
+              <span class="field__label">Git repository path</span>
+              <input name="repo" required placeholder="/path/to/local/repository" autocomplete="off" spellcheck="false">
+              <span class="field__hint">A local working copy. The latest commit diff is used unless you name a commit.</span>
             </label>
-            <label>Environment
+
+            <label class="field">
+              <span class="field__label">Environment</span>
               <select name="environment" required>
                 <option value="production">Production</option>
                 <option value="staging">Staging</option>
                 <option value="local">Local</option>
               </select>
+              <span class="field__hint">Production raises the severity of the decision.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Commit</span>
+              <input name="commit" placeholder="Defaults to the latest commit" autocomplete="off" spellcheck="false">
+              <span class="field__hint">A SHA, tag or ref inside that repository.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Traceback or application log</span>
+              <input name="traceback" placeholder="/path/to/traceback.txt" autocomplete="off" spellcheck="false">
+              <span class="field__hint">The file the failure printed. One log source is enough.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">CI log</span>
+              <input name="ci_log" placeholder="/path/to/ci.log" autocomplete="off" spellcheck="false">
+              <span class="field__hint">A saved workflow or build log.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Docker output</span>
+              <input name="docker_log" placeholder="/path/to/container.log" autocomplete="off" spellcheck="false">
+              <span class="field__hint">Container stdout and stderr.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Repository name</span>
+              <input name="full_name" placeholder="org/repository" autocomplete="off" spellcheck="false">
+              <span class="field__hint">Shown in the report. Defaults to the folder name.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Access token</span>
+              <input name="token" type="password" placeholder="Only when the server asks for one" autocomplete="off">
+              <span class="field__hint">Required when the server sets <code>AUTORCA_WEB_TOKEN</code>.</span>
             </label>
           </div>
-          <div class="grid two">
-            <label>Traceback / log file <span class="optional">optional</span>
-              <input name="traceback" placeholder="/path/to/real/traceback.txt">
-            </label>
-            <label>Commit SHA <span class="optional">optional</span>
-              <input name="commit" placeholder="Defaults to latest commit">
-            </label>
-          </div>
-          <div class="grid two">
-            <label>Repository name <span class="optional">optional</span>
-              <input name="full_name" placeholder="org/repository">
-            </label>
-            <label>CI / Docker log file <span class="optional">optional</span>
-              <input name="ci_log" placeholder="/path/to/real/ci.log">
-            </label>
-          </div>
-          <div class="form-footer">
-            <label class="check"><input type="checkbox" name="no_diff"> Skip Git diff collection</label>
-            <button type="submit" id="submit-button"><span>Run analysis</span><b>→</b></button>
-          </div>
-        </form>
-        <div id="status" class="status" hidden></div>
+        </fieldset>
+
+        <div class="form__actions">
+          <label class="check">
+            <input type="checkbox" name="no_diff">
+            <span>Skip the Git diff and read only the logs</span>
+          </label>
+          <button type="submit" id="submit-button">Run analysis</button>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+      </form>
+
+      <section id="empty-state" class="empty" aria-label="What a run produces">
+        <h2>Before you run it</h2>
+        <ol class="steps">
+          <li><span>The collectors read a real Git diff and real log files. Nothing is typed into the page.</span></li>
+          <li><span>The rule engine turns what it read into evidence, weighs it against the configured rules, and picks one root cause or none.</span></li>
+          <li><span>The model receives only that finished request. It writes the explanation and the fix, and cannot change the decision.</span></li>
+        </ol>
+        <p class="empty__note">The analysis runs on this machine. A structured request leaves it only when a model key is configured.</p>
       </section>
 
       <section id="results" hidden>
         <div class="result-banner">
-          <div><div class="eyebrow">ANALYSIS COMPLETE</div><strong id="incident-id"></strong></div>
-          <span id="environment-badge"></span>
+          <div class="result-banner__id">
+            <span class="eyebrow">ANALYSIS</span>
+            <strong id="incident-id">—</strong>
+          </div>
+          <span id="environment-badge" class="tag">—</span>
         </div>
-        <div class="panel deterministic">
-          <div class="section-heading compact">
+
+        <article class="panel panel--decision">
+          <header class="panel__head">
             <div>
-              <div class="label deterministic-label">DETERMINISTIC RESULT</div>
+              <p class="eyebrow">DETERMINISTIC RESULT</p>
               <h2>Root cause decision</h2>
             </div>
-            <div class="confidence"><span id="confidence-value">—</span><small>confidence</small></div>
-          </div>
-          <div class="root-cause" id="root-cause">—</div>
+            <div class="confidence">
+              <strong id="confidence-value">—</strong>
+              <span>confidence</span>
+            </div>
+          </header>
+
+          <div class="meter" aria-hidden="true"><span id="confidence-meter"></span></div>
+
+          <p class="root-cause" id="root-cause">—</p>
+
           <div class="metrics">
-            <div><span>SEVERITY</span><strong id="severity">—</strong></div>
-            <div><span>RELATED COMMIT</span><strong id="commit-sha">—</strong></div>
-            <div><span>REPOSITORY</span><strong id="repository">—</strong></div>
+            <div><span>Severity</span><strong id="severity">—</strong></div>
+            <div><span>Commit</span><strong id="commit-sha">—</strong></div>
+            <div><span>Repository</span><strong id="repository">—</strong></div>
           </div>
+
           <div class="evidence-block">
-            <div class="label">SUPPORTING EVIDENCE</div>
+            <p class="eyebrow">SUPPORTING EVIDENCE</p>
             <div id="evidence-list" class="evidence-list"></div>
           </div>
-        </div>
-        <div class="panel ai-panel">
-          <div class="section-heading compact">
+        </article>
+
+        <article class="panel">
+          <header class="panel__head">
             <div>
-              <div class="label ai-label">AI-GENERATED EXPLANATION</div>
-              <h2>What happened and what to do</h2>
+              <p class="eyebrow">MODEL EXPLANATION</p>
+              <h2 id="ai-heading">What happened, and what to do</h2>
             </div>
-            <span class="ai-mark">✦</span>
+          </header>
+
+          <div id="ai-content" class="ai-grid">
+            <div class="ai-copy">
+              <p class="eyebrow">EXPLANATION</p>
+              <p id="explanation">—</p>
+              <p id="reasoning" class="reasoning"></p>
+            </div>
+            <div class="fix-card">
+              <p class="eyebrow">RECOMMENDED FIX</p>
+              <h3 id="fix-description">—</h3>
+              <ol id="fix-steps"></ol>
+            </div>
           </div>
-          <div class="ai-grid">
-            <div><div class="label">EXPLANATION</div><p id="explanation"></p><p class="reasoning" id="reasoning"></p></div>
-            <div class="fix-card"><div class="label">RECOMMENDED FIX</div><h3 id="fix-description"></h3><ol id="fix-steps"></ol></div>
+
+          <div id="ai-unavailable" class="ai-unavailable" hidden>
+            <h3>The decision stands on its own</h3>
+            <p>The deterministic result above is complete: evidence, weights and severity were computed without a model. The written explanation was not generated for this run.</p>
+            <p id="llm-error" class="ai-unavailable__reason"></p>
           </div>
-        </div>
+        </article>
       </section>
-      <footer>AutoRCA <span>•</span> AI explains the decision. AI does not make the decision.</footer>
-    </main>
+
+      <footer>
+        <span>AutoRCA reads local files only. Nothing is pushed to your repository.</span>
+        <span>Analysis id <span id="footer-analysis-id">—</span></span>
+      </footer>
+    </div>
     <script src="/app.js"></script>
   </body>
 </html>
