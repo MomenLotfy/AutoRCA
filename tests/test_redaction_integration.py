@@ -517,3 +517,63 @@ def test_renderer_redacts_a_secret_inside_evidence(pipeline, sources):
 
     assert ENV_SECRET not in report
     assert "[REDACTED:SECRET]" in report
+
+
+def test_long_private_key_does_not_reach_any_output(tmp_path, pipeline, web_server):
+    """مفتاح أطول من 8000 حرف: مفيش أي جزء منه في الملاحظات ولا الأدلة ولا التقرير ولا الرد."""
+    import string
+
+    alphabet = string.ascii_letters + string.digits + "+/"
+    raw = "".join(alphabet[i % len(alphabet)] for i in range(12000))
+    key_body = "\n".join(raw[i:i + 64] for i in range(0, len(raw), 64))
+    repo = tmp_path / "long_key_repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@local")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".env").write_text("DEBUG=true\nPORT=8000\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Initial deployment")
+    (repo / ".env").write_text("DEBUG=true\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Remove PORT")
+
+    traceback_file = tmp_path / "long_key_traceback.log"
+    traceback_file.write_text(
+        "Traceback (most recent call last):\n"
+        '  File "app.py", line 12, in <module>\n'
+        "KeyError: 'PORT'\n"
+        f"-----BEGIN RSA PRIVATE KEY-----\n{key_body}\n-----END RSA PRIVATE KEY-----\n"
+        "[build] done\n",
+        encoding="utf-8",
+    )
+
+    sources = {
+        "git_diff": GitCollector(str(repo)).collect_diff(),
+        "traceback": FileCollector.collect(str(traceback_file)),
+    }
+    assert key_body.splitlines()[0] in sources["traceback"], "الاختبار مش بيثبت حاجة"
+
+    result = pipeline.run(PipelineInput(analysis_id="AR20261218-010", sources=sources))
+    renderer = IncidentReportRenderer(pipeline._rules_config.fix_hints)
+    report = renderer.render(result)
+    status, body = _post(
+        web_server,
+        {
+            "repo": str(repo),
+            "environment": "production",
+            "traceback": str(traceback_file),
+        },
+    )
+
+    outputs = {
+        "observations": json.dumps([obs.to_dict() for obs in result.observations], default=str),
+        "evidence": json.dumps(result.evidence_list, default=str),
+        "report": report,
+        "api": json.dumps(body),
+    }
+    assert status == 200
+    for line in key_body.splitlines():
+        for where, output in outputs.items():
+            assert line not in output, f"جزء من المفتاح ظهر في {where}"
+    assert "[build] done" in sources["traceback"]

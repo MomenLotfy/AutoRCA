@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from redaction.patterns import DEFAULT_RULES, RedactionRule
+from redaction.private_keys import DEFAULT_SCANNERS, PrivateKeyScanner
 
 
 @dataclass(frozen=True)
@@ -44,12 +45,23 @@ class RedactionReport:
 class Redactor:
     """يطبّق قواعد التنقية بالترتيب. قابل للتوسيع بقواعد إضافية بدون تعديل."""
 
-    def __init__(self, rules: Optional[Iterable[RedactionRule]] = None) -> None:
+    def __init__(
+        self,
+        rules: Optional[Iterable[RedactionRule]] = None,
+        scanners: Optional[Iterable[PrivateKeyScanner]] = None,
+    ) -> None:
         self._rules: Tuple[RedactionRule, ...] = tuple(rules) if rules is not None else DEFAULT_RULES
+        self._scanners: Tuple[PrivateKeyScanner, ...] = (
+            tuple(scanners) if scanners is not None else DEFAULT_SCANNERS
+        )
 
     @property
     def rules(self) -> Tuple[RedactionRule, ...]:
         return self._rules
+
+    @property
+    def scanners(self) -> Tuple[PrivateKeyScanner, ...]:
+        return self._scanners
 
     def redact(self, text: Any) -> RedactionReport:
         """ينقّي نص ويُرجّع التقرير. يقبل None وbytes بأمان."""
@@ -63,6 +75,11 @@ class Redactor:
 
         counts: Dict[str, int] = {}
         current = text
+        # الماسحات الأول: ليها منطق خاص مش تعبير نمطي (مفاتيح PEM بلا سقف طول).
+        for scanner in self._scanners:
+            current, hits = scanner.apply(current)
+            if hits:
+                counts[scanner.name] = counts.get(scanner.name, 0) + hits
         for rule in self._rules:
             current = self._apply_rule(rule, current, counts)
         return RedactionReport(text=current, counts={k: v for k, v in counts.items() if v})

@@ -112,28 +112,9 @@ _SENSITIVE_KEY = (
 
 
 DEFAULT_RULES: Tuple[RedactionRule, ...] = (
-    # 1) مفاتيح خاصة متعددة الأسطر (PEM) — لازم تكون الأولى قبل أي قاعدة سطرية.
-    RedactionRule(
-        name="private_key",
-        token="[REDACTED:PRIVATE_KEY]",
-        pattern=re.compile(
-            r"-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----"
-            r"[\s\S]{0,8000}?"
-            r"(?:-----END [A-Z0-9 ]{0,32}PRIVATE KEY-----|\Z)",
-            re.MULTILINE,
-        ),
-    ),
-    # 1ب) مفتاح خاص مقطوع أو غير مغلق (BEGIN بدون END): يتنقى الجزء المحدود
-    #      اللي بعده بدل ما يفضل ظاهر.
-    RedactionRule(
-        name="private_key_unterminated",
-        token="[REDACTED:PRIVATE_KEY]",
-        pattern=re.compile(
-            r"-----BEGIN [A-Z0-9 ]{0,32}PRIVATE KEY-----"
-            r"(?:[\s\S]{0,8000}?)(?=-----BEGIN|\Z)",
-            re.MULTILINE,
-        ),
-    ),
+    # 1) المفاتيح الخاصة (PEM) ما بقتش قاعدة نمطية: ليها ماسح مخصص في
+    #    redaction/private_keys.py، لأن أي سقف على طول النمط كان بيسمح
+    #    بظهور باقي المفتاح. الماسح ده بيتنفّذ قبل القواعد دي.
     # 2) بيانات دخول داخل URL: المخطط والمستخدم يفضلوا، كلمة السر تتنقى.
     RedactionRule(
         name="url_credentials",
