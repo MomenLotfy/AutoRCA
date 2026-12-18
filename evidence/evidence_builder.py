@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 from typing import Dict, List, Optional
 
@@ -40,6 +41,10 @@ class EvidenceBuilder:
     ) -> List[dict]:
         id_generator = id_generator or EvidenceIdGenerator()
         evidence_list: List[dict] = []
+        # بصمة كل دليل تم قبوله بالفعل. نفس الحقيقة (نفس الملف ونفس السطر
+        # ونفس البيانات لنفس نوع العطل) قد تصل من أكثر من Observation أو من
+        # أكثر من قاعدة تصنيف، وتكرارها كان يضاعف الترجيح بصمت.
+        seen_fingerprints: set[str] = set()
 
         for observation in observations:
             matching_rule = self._find_matching_rule(observation)
@@ -53,6 +58,11 @@ class EvidenceBuilder:
                     f"classification_rule '{matching_rule['id']}' تنتج "
                     f"failure_type_id='{failure_type_id}' غير موجود في taxonomy_index."
                 )
+
+            fingerprint = self._fingerprint(observation, failure_type_id)
+            if fingerprint in seen_fingerprints:
+                continue
+            seen_fingerprints.add(fingerprint)
 
             evidence_list.append(
                 {
@@ -74,6 +84,17 @@ class EvidenceBuilder:
             )
 
         return evidence_list
+
+    @staticmethod
+    def _fingerprint(observation: Observation, failure_type_id: str) -> str:
+        """هوية الدليل: نفس العطل، في نفس الموقع، بنفس البيانات = دليل واحد."""
+        payload = {
+            "failure_type_id": failure_type_id,
+            "file": observation.location.file,
+            "line": observation.location.line,
+            "data": observation.data,
+        }
+        return json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
 
     def _find_matching_rule(self, observation: Observation) -> Optional[dict]:
         for rule in self._rules:
