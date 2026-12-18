@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/app/app/handlers.py", line 57, in handle
+    payload = json.loads(body)["items"]
+TypeError: 'NoneType' object is not subscriptable

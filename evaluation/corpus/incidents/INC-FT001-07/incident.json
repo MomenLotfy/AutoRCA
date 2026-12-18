@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-07",
+  "description": "تطبيق بيفشل بـKeyError على PORT ثم على SECRET_KEY في نفس الـtraceback.",
+  "environment": "local",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error",
+        "file": "/app/config.py",
+        "line": 42
+      }
+    ]
+  },
+  "rationale": "متغيرين مفقودين في نفس الملف بنفس النوع: قرار واحد صح (FT001)، لكن درجة الثقة المفروض ترتفع لأن الأدلة متعددة.",
+  "tags": [
+    "supported",
+    "ft001",
+    "multi_evidence"
+  ]
+}

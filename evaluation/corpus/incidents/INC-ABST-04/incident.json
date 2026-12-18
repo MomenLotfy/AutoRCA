@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-ABST-04",
+  "description": "كوميت refactor عادي في كود التطبيق، مفيش تغيير في إعدادات ولا اعتمادات.",
+  "environment": "local",
+  "sources": {
+    "git_diff": "git_diff.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "تغيير كود عادي من غير أي إشارة عطل ولا حذف من .env أو ملف اعتمادات. مفيش دليل المفروض يتستخرج، فالامتناع صح.",
+  "tags": [
+    "genuine_abstention",
+    "diff_only"
+  ]
+}

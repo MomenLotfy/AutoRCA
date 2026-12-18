@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-01",
+  "description": "خدمة بايثون بتفشل وقت الإقلاع لأن متغير البيئة PORT مش موجود.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error",
+        "file": "/srv/app/main.py",
+        "line": 18
+      }
+    ]
+  },
+  "rationale": "الحادثة الأصلية من fixtures الـsmoke test: KeyError في traceback على متغير بيئة وقت الإقلاع. الـground truth إن العطل هو متغير بيئة مفقود، وده النوع المدعوم FT001.",
+  "tags": [
+    "supported",
+    "ft001",
+    "traceback"
+  ]
+}

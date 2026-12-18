@@ -1,0 +1,5 @@
+Run python -m pytest -q
+2026-02-01T18:20:11.004Z  tests/test_payments.py:48: in test_charge_requires_key
+2026-02-01T18:20:11.004Z      key = os.environ["STRIPE_API_KEY"]
+2026-02-01T18:20:11.004Z  E   KeyError: 'STRIPE_API_KEY'
+2026-02-01T18:20:11.006Z  ============================== 1 failed, 8 passed in 0.31s ==============================

@@ -1,0 +1,8 @@
+> app@2.1.0 start
+> node server.js
+
+Error: listen EADDRINUSE: address already in use :::8000
+    at Server.setupListenHandle [as _listen2] (net.js:1330:16)
+worker: fallback port also busy
+Error: listen EADDRINUSE: address already in use :::8001
+    at Server.setupListenHandle [as _listen2] (net.js:1330:16)

@@ -1,0 +1,7 @@
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app/main.py", line 22, in <module>
+api-1  |     port = int(os.environ["PORT"])
+api-1  | KeyError: 'PORT'
+api-1  | ERROR:    Application startup failed. Exiting.
+api-1  | supervisor: starting fallback listener
+api-1  | Error: listen EADDRINUSE: address already in use :::8000

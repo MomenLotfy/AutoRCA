@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT002-02",
+  "description": "سكربت إدارة بيفشل لأن PyYAML مش مثبت، والرسالة ImportError بصيغة No module named.",
+  "environment": "staging",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT002",
+    "root_cause_label": "missing_dependency",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "module_not_found_error",
+        "file": "manage.py",
+        "line": 3
+      }
+    ]
+  },
+  "rationale": "ImportError بصيغة No module named هي نفس نوع ModuleNotFoundError منطقيًا، والـextractor بيعالجها بنفس القاعدة (CR003).",
+  "tags": [
+    "supported",
+    "ft002",
+    "variant"
+  ]
+}
