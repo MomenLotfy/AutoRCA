@@ -15,7 +15,12 @@ from typing import Dict, Iterable, Optional, Tuple
 from urllib.parse import urlparse
 
 from collectors.file_collector import FileCollector, FileCollectorError
-from collectors.git_collector import GitCollector, GitCollectorError
+from collectors.git_collector import (
+    GitCollector,
+    GitCollectorError,
+    GitRefValidationError,
+    validate_commit_ref,
+)
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
 from pipeline import AnalysisPipeline, PipelineInput
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
@@ -152,6 +157,15 @@ def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> d
     if environment not in {"local", "staging", "production"}:
         raise AnalysisRequestError("Environment must be local, staging, or production.")
 
+    # قيمة الـ commit بتتحقق هنا قبل أي استخدام (حتى مع no_diff، لأنها
+    # بتظهر في التقرير) — مدخل غير صالح بيرجع 400 برسالة واضحة، مش diff فاضي.
+    commit_input = payload.get("commit") or None
+    if commit_input is not None:
+        try:
+            commit_input = validate_commit_ref(str(commit_input))
+        except GitRefValidationError as exc:
+            raise AnalysisRequestError(str(exc)) from exc
+
     repo_path = resolve_input_path(repo, settings, "repository")
     try:
         git = GitCollector(repo_path)
@@ -161,7 +175,9 @@ def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> d
     sources: Dict[str, str] = {}
     if not payload.get("no_diff", False):
         try:
-            sources["git_diff"] = git.collect_diff(commit=payload.get("commit") or None)
+            sources["git_diff"] = git.collect_diff(commit=commit_input)
+        except GitRefValidationError as exc:
+            raise AnalysisRequestError(str(exc)) from exc
         except GitCollectorError:
             # A repository may have no commit yet; other real files can still be used.
             pass
@@ -187,7 +203,7 @@ def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> d
         )
 
     try:
-        commit_sha = payload.get("commit") or git.resolve_commit_sha()
+        commit_sha = commit_input or git.resolve_commit_sha()
     except GitCollectorError:
         commit_sha = "unknown"
     try:
