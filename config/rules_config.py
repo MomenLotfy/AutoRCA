@@ -28,6 +28,7 @@ from typing import Dict, List
 
 _PUBLIC_ID_PATTERN = re.compile(r"^RC[0-9]+$")
 _FAILURE_TYPE_ID_PATTERN = re.compile(r"^FT[0-9]+$")
+_CLASSIFICATION_RULE_ID_PATTERN = re.compile(r"^CR[0-9]+$")
 _SUPPORTED_CONFIDENCE_METHODS = ("clamp_and_round",)
 _REQUIRED_TOP_LEVEL_KEYS = (
     "schema_version",
@@ -43,6 +44,7 @@ _REQUIRED_TOP_LEVEL_KEYS = (
     "rca_request_limits",
 )
 _REQUIRED_RCA_REQUEST_LIMIT_KEYS = ("max_diff_lines", "max_log_lines", "log_context_window")
+_REQUIRED_CORROBORATION_KEYS = ("additional_evidence_weight", "max_total_additional_weight")
 
 
 class RulesConfigError(ValueError):
@@ -72,6 +74,10 @@ class RulesConfig:
         cls._validate_fix_hints(raw["fix_hints"])
         cls._validate_hypothesis_rules_reference_catalog(
             raw["hypothesis_rules"], raw["hypotheses_catalog"]
+        )
+        cls._validate_corroboration_rules(raw["corroboration_rules"])
+        cls._validate_corroboration_coverage(
+            raw["classification_rules"], raw["hypothesis_rules"], raw["corroboration_rules"]
         )
 
         return cls(
@@ -185,3 +191,62 @@ class RulesConfig:
                         f"hypothesis_rules['{failure_type_id}'] يشير إلى "
                         f"hypothesis_id='{hypothesis_id}' غير موجود في hypotheses_catalog."
                     )
+
+    @staticmethod
+    def _validate_corroboration_rules(corroboration_rules: dict) -> None:
+        missing = [key for key in _REQUIRED_CORROBORATION_KEYS if key not in corroboration_rules]
+        if missing:
+            raise RulesConfigError(f"corroboration_rules ناقص المفاتيح: {missing}")
+
+        weight_table = corroboration_rules["additional_evidence_weight"]
+        if not isinstance(weight_table, dict):
+            raise RulesConfigError(
+                "corroboration_rules.additional_evidence_weight يجب أن يكون قاموسًا "
+                "من classification_rule_id إلى وزن رقمي."
+            )
+        for rule_id, weight in weight_table.items():
+            if not _CLASSIFICATION_RULE_ID_PATTERN.match(rule_id):
+                raise RulesConfigError(
+                    f"additional_evidence_weight يحتوي مفتاحًا غير صالح '{rule_id}' "
+                    "— يجب أن يطابق ^CR[0-9]+$."
+                )
+            if not isinstance(weight, (int, float)) or isinstance(weight, bool) or weight < 0:
+                raise RulesConfigError(
+                    f"additional_evidence_weight['{rule_id}'] يجب أن يكون رقمًا غير سالب."
+                )
+
+        max_total = corroboration_rules["max_total_additional_weight"]
+        if not isinstance(max_total, (int, float)) or isinstance(max_total, bool) or max_total < 0:
+            raise RulesConfigError(
+                "corroboration_rules.max_total_additional_weight يجب أن يكون رقمًا غير سالب."
+            )
+
+    @staticmethod
+    def _validate_corroboration_coverage(
+        classification_rules: List[dict],
+        hypothesis_rules: Dict[str, dict],
+        corroboration_rules: dict,
+    ) -> None:
+        """
+        كل قاعدة تصنيف يمكن أن تنتج دليلًا لفرضية مربوطة لازم يكون لها وزن
+        تعزيز في الجدول. بدون هذا التحقق يأخذ الدليل الإضافي وزن صفر بصمت
+        (وهو بالضبط العطل الذي كان في CR005: دليل تعارض المنفذ الثاني كان
+        يُهمَل تمامًا في حساب الترجيح).
+        """
+        weight_table = corroboration_rules["additional_evidence_weight"]
+        missing: List[str] = []
+        for rule in classification_rules:
+            rule_id = rule.get("id")
+            failure_type_id = rule.get("produces_failure_type_id")
+            if not rule_id or failure_type_id not in hypothesis_rules:
+                continue
+            if not hypothesis_rules[failure_type_id].get("links"):
+                continue
+            if rule_id not in weight_table:
+                missing.append(rule_id)
+
+        if missing:
+            raise RulesConfigError(
+                "additional_evidence_weight لا يحتوي أوزانًا لقواعد تصنيف يمكن أن تنتج "
+                f"أدلة إضافية: {sorted(missing)} — أضف وزنًا لكل قاعدة، أو أزل ربطها بفرضية."
+            )
