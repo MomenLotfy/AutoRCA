@@ -80,12 +80,14 @@
   },
 
   "corroboration_rules": {
-    "description": "أول دليل يصل لفرضية (بصرف النظر عن ترتيب المصادر في sources dict) ياخذ الوزن الأساسي من hypothesis_rules، وأي دليل إضافي بعده من classification_rule مختلفة يضيف وزن تعزيز من الجدول تحت. الجدول متماثل (Symmetric) عمدًا: كل قاعدة مشاركة في corroboration لها نفس وزن 0.35 سواء وصلت أولى أو ثانية، عشان النتيجة النهائية لا تعتمد على ترتيب تشغيل الـ Extractors أو ترتيب مفاتيح sources dict.",
+    "description": "أول دليل يصل لفرضية (بصرف النظر عن ترتيب المصادر في sources dict) ياخذ الوزن الأساسي من hypothesis_rules، وأي دليل إضافي بعده من classification_rule مختلفة يضيف وزن تعزيز من الجدول تحت، بحد أقصى max_total_additional_weight للفرضية الواحدة. الجدول متماثل (Symmetric) عمدًا: كل قاعدة مشاركة في corroboration لها نفس وزن 0.35 سواء وصلت أولى أو ثانية، عشان النتيجة النهائية لا تعتمد على ترتيب تشغيل الـ Extractors أو ترتيب مفاتيح sources dict. الحد الأقصى يمنع الثقة من الوصول إلى 1.0 من حادثة واحدة ضعيفة.",
+    "max_total_additional_weight": 0.35,
     "additional_evidence_weight": {
       "CR001": 0.35,
       "CR002": 0.35,
       "CR003": 0.35,
       "CR004": 0.35,
+      "CR005": 0.35,
       "CR006": 0.35,
       "CR007": 0.35
     }
