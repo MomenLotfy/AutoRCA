@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-01",
+  "description": "كوميت شال PORT من .env، ومفيش أي خطأ أو فشل في أي مصدر تاني.",
+  "environment": "production",
+  "sources": {
+    "git_diff": "git_diff.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "حذف متغير من .env مش دليل على فشل: ممكن يكون متعمد (المتغير بقى بيتقرأ من مصدر تاني) ومفيش أي خطأ في الحادثة. الـground truth إن مفيش عطل، فأي تشخيص هنا false positive.",
+  "tags": [
+    "decoy",
+    "diff_only"
+  ]
+}

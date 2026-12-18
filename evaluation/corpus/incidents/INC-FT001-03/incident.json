@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-03",
+  "description": "خطوة CI بتفشل في اختبار بيعتمد على SECRET_KEY، والـKeyError مطبوع في سجل الـjob.",
+  "environment": "local",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "ci_log",
+        "kind": "key_error"
+      }
+    ]
+  },
+  "rationale": "المصدر ci_log (CR007): متغير بيئة مفقود في بيئة الـCI نفسها، وده سيناريو حقيقي متكرر (سر مش متضاف للـrepository secrets).",
+  "tags": [
+    "supported",
+    "ft001",
+    "ci_log"
+  ]
+}

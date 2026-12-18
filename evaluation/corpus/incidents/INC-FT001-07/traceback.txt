@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/app/config.py", line 42, in <module>
+    port = int(os.environ["PORT"])
+KeyError: 'PORT'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/app/config.py", line 51, in <module>
+    secret = os.environ["SECRET_KEY"]
+KeyError: 'SECRET_KEY'

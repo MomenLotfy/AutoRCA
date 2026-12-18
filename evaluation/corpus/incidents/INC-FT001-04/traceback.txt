@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/srv/app/main.py", line 18, in <module>
+    bind_port = int(os.environ["PORT"])
+KeyError: 'PORT'

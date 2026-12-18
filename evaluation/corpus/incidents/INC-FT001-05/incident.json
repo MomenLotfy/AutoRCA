@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-05",
+  "description": "worker بيفشل وقت التشغيل لأن REDIS_URL مش موجود، والـKeyError مكتوب من غير علامات تنصيص.",
+  "environment": "staging",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error",
+        "file": "worker.py",
+        "line": 31
+      }
+    ]
+  },
+  "rationale": "شكل بديل للـKeyError (bare، من غير quotes) وهو مسموح في نمط الـextractor، فالمفروض يتشخّص زي المكتوب بين علامات تنصيص.",
+  "tags": [
+    "supported",
+    "ft001",
+    "variant"
+  ]
+}

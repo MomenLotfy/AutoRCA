@@ -1,0 +1,5 @@
+#8 [build 4/6] RUN pip install -r requirements.txt
+#8 1.204 Collecting flask==3.0.0
+#8 2.911 ERROR: Could not build wheels for cryptography, which is required to install pyproject.toml-based projects
+------
+failed to solve: process "/bin/sh -c pip install -r requirements.txt" did not complete successfully: exit code: 1
