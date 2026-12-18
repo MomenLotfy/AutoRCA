@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/app/app/db.py", line 41, in <module>
+    conn = psycopg.connect(dsn, connect_timeout=5)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/connection.py", line 728, in connect
+    raise OperationalError(msg)
+psycopg.OperationalError: connection failed: could not connect to server: Connection refused
+	Is the server running on host "db" (172.18.0.2) and accepting
+	TCP/IP connections on port 5432?

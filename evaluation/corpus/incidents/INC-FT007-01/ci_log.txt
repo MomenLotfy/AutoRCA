@@ -1,0 +1,3 @@
+Run kubectl rollout status deployment/api --timeout=120s
+error: timed out waiting for the condition on deployments/api
+Health check failed: connection refused on /healthz

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT002-01",
+  "description": "خدمة بايثون بترفض الإقلاع لأن مكتبة requests مش مثبتة في البيئة.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT002",
+    "root_cause_label": "missing_dependency",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "module_not_found_error",
+        "file": "/app/app.py",
+        "line": 5
+      }
+    ]
+  },
+  "rationale": "الحالة القياسية لاعتماد مفقود في بايثون، وهي نفس صيغة الـfixture في الـsmoke test.",
+  "tags": [
+    "supported",
+    "ft002",
+    "traceback"
+  ]
+}

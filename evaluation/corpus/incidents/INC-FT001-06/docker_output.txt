@@ -1,0 +1,4 @@
+payments-1  | Traceback (most recent call last):
+payments-1  |   File "/app/app/payments.py", line 12, in charge
+payments-1  |     key = os.environ["STRIPE_API_KEY"]
+payments-1  | KeyError: 'STRIPE_API_KEY'

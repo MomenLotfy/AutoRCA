@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/app/app/client.py", line 9, in <module>
+    from httpx import AsyncClient, Timeout
+ImportError: cannot import name 'AsyncClient' from 'httpx' (/usr/local/lib/python3.11/site-packages/httpx/__init__.py)

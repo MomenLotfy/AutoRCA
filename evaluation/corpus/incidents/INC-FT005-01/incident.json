@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT005-01",
+  "description": "بناء صورة Docker بيفشل في بناء wheel لمكتبة، والـbuild بيتوقف.",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT005 (docker_build_failure) planned ومفيش له قواعد. الفشل في البناء مش اعتماد مفقود ولا متغير بيئة، فالمتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft005"
+  ]
+}

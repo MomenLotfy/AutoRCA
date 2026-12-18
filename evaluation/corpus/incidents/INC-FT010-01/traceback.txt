@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/app/app/tls.py", line 17, in load_context
+    ctx.load_cert_chain(certfile="/etc/ssl/private/app.key")
+PermissionError: [Errno 13] Permission denied: '/etc/ssl/private/app.key'

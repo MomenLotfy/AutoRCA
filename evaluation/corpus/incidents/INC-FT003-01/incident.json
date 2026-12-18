@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-01",
+  "description": "حاوية Node بترفض الإقلاع لأن المنفذ 8000 مستخدم بالفعل.",
+  "environment": "production",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "الحالة القياسية لتعارض منفذ في Node، وهي نفس صيغة الـfixture في الـsmoke test.",
+  "tags": [
+    "supported",
+    "ft003",
+    "docker_output"
+  ]
+}

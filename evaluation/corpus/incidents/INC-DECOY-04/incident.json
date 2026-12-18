@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-04",
+  "description": "الحاوية لقت المنفذ محجوز فجرّبت منفذ تاني ونجحت، والخدمة شغالة.",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "التطبيق تعامل مع التعارض ونجح (self-healing retry). مفيش فشل، فأي تشخيص FT003 هنا false positive.",
+  "tags": [
+    "decoy",
+    "recovered"
+  ]
+}

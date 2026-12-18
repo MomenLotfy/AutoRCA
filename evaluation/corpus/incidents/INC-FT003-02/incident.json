@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-02",
+  "description": "خدمة بايثون بترفض الإقلاع لأن المنفذ 5432 مستخدم بالفعل (OSError Errno 98).",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "نفس النوع بصيغة بايثون (Errno 98) مع رقم المنفذ قريب من الرسالة، فالـextractor المفروض يلتقطه هو كمان.",
+  "tags": [
+    "supported",
+    "ft003",
+    "python"
+  ]
+}

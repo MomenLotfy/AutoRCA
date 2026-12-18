@@ -1,0 +1,7 @@
+api-1  | INFO:     Started server process [1]
+api-1  | INFO:     Waiting for application startup.
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app/db.py", line 23, in connect
+api-1  |     dsn = os.environ["DATABASE_URL"]
+api-1  | KeyError: 'DATABASE_URL'
+api-1  | ERROR:    Application startup failed. Exiting.

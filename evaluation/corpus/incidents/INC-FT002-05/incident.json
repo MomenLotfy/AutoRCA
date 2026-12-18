@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT002-05",
+  "description": "خطوة الاختبارات في CI بتفشل لأن إضافة pytest-cov مش مثبتة في البيئة.",
+  "environment": "local",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT002",
+    "root_cause_label": "missing_dependency",
+    "key_evidence": [
+      {
+        "source": "ci_log",
+        "kind": "module_not_found_error"
+      }
+    ]
+  },
+  "rationale": "فشل اختبارات سببه الحقيقي اعتماد مفقود في بيئة الـCI، فالتشخيص الصح FT002 مش FT006 (فشل اختبار).",
+  "tags": [
+    "supported",
+    "ft002",
+    "ci_log"
+  ]
+}

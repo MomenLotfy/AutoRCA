@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT009-01",
+  "description": "التطبيق مش قادر يوصل لقاعدة البيانات وقت التشغيل.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT009 (db_connection_failure) planned. ذكر port 5432 في الرسالة مش تعارض منفذ، فالمتوقع امتناع مش FT003.",
+  "tags": [
+    "unsupported",
+    "ft009"
+  ]
+}

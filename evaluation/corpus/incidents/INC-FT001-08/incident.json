@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-08",
+  "description": "إعدادات SMTP ناقصة بتسبب KeyError متبوع بـRuntimeError، والـtraceback متسلسل.",
+  "environment": "staging",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error",
+        "file": "/srv/app/config.py",
+        "line": 12
+      }
+    ]
+  },
+  "rationale": "الخطأ الظاهر للمستخدم RuntimeError، لكن السبب الجذري KeyError على متغير بيئة. المفروض النظام يشخّص السبب مش الرسالة الأخيرة.",
+  "tags": [
+    "supported",
+    "ft001",
+    "chained_exception"
+  ]
+}

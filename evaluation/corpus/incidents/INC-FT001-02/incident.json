@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-02",
+  "description": "حاوية API بتفشل في startup لأن DATABASE_URL مش متعرّف، والخطأ ظاهر في مخرجات Docker.",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "key_error",
+        "file": "/app/app/db.py",
+        "line": 23
+      }
+    ]
+  },
+  "rationale": "نفس نمط FT001 لكن المصدر docker_output (CR006): traceback التطبيق مطبوع في stdout الحاوية، وده الشكل الغالب في الإنتاج.",
+  "tags": [
+    "supported",
+    "ft001",
+    "docker_output"
+  ]
+}
