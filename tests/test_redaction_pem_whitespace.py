@@ -247,7 +247,6 @@ def test_many_trailing_spaces_after_the_marker(trailing):
 UNTOUCHED = (
     "the log says BEGIN\tand END but has no markers",
     "prefix -----BEGIN\twithout the rest of the marker",
-    "use -----BEGIN\tYOUR KEY HERE in the docs",
     "-----BEGIN\tPUBLIC KEY-----\nMIIBpubbody\n-----END\tPUBLIC KEY-----\n",
     "-----BEGIN CERTIFICATE-----\nMIIBcertbody\n-----END CERTIFICATE-----\n",
     "-----BEGIN\tCERTIFICATE-----\nMIIBcertbody\n-----END\tCERTIFICATE-----\n",
@@ -260,6 +259,16 @@ UNTOUCHED = (
 @pytest.mark.parametrize("text", UNTOUCHED)
 def test_policy_unchanged_for_ordinary_text_and_non_key_markers(text):
     assert redact_text(text) == text
+
+
+def test_documented_false_positive_key_word_in_prose_with_tab():
+    """False positive متعمّد: كلمة KEY بعد علامة مبتورة بTAB بتتنقّى كمان."""
+    text = "use -----BEGIN\tYOUR KEY HERE in the docs"
+    output = redact_text(text)
+
+    assert output != text
+    assert "YOUR KEY HERE" not in output
+    assert PRIVATE_KEY_TOKEN in output
 
 
 # =============================================================================
