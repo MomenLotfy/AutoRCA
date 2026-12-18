@@ -30,6 +30,10 @@ redaction/private_keys.py
    أول كلمة بعدها مش من المفردات دي ومش كلمة كابيتال طويلة = نص عادي. وعلامة كاملة لنوع تاني
    (CERTIFICATE / PUBLIC KEY / EC PARAMETERS) قرارها صريح إنها مش مفتاح خاص.
 8) علامة END مبتورة ما بتقفلش حاجة (النهاية مش مثبتة) → النتيجة fail-closed.
+9) الـwhitespace: بعد BEGIN/END بيتقبل مسافة أو TAB أو أكتر من مسافة أو
+   form feed / vertical tab، وكذلك المسافة بين PRIVATE وKEY جوه اسم العلامة.
+   الـnewline هو الوحيد اللي بينهي سطر العلامة. المسافات الزائدة في آخر سطر
+   العلامة بتتشال لحد 64 حرف.
 
 التكلفة (بالظبط، مش تقديرية):
 - الوقت: مسحة واحدة على النص (finditer على نمط ثابت الطول)، وكل علامة بتتفحص
@@ -61,26 +65,35 @@ from typing import Optional, Tuple
 
 PRIVATE_KEY_TOKEN = "[REDACTED:PRIVATE_KEY]"
 
-# بيدوّر على بداية أي علامة: خمس شرطات + BEGIN/END + (مسافة أو آخر سطر).
-# نمط ثابت الطول، مفيش أي كمية غير محدودة فيه.
-_MARKER_RE = re.compile(r"-----(BEGIN|END)(?=[ \r\n]|\Z)", re.IGNORECASE)
+# الـhorizontal whitespace المسموح بعد BEGIN/END وجوه اسم العلامة: مسافة،
+# TAB، form feed، vertical tab. الـnewline مش منهم لأنه بينهي سطر العلامة.
+_HWS = " \t\f\v"
+
+# بيدوّر على بداية أي علامة: خمس شرطات + BEGIN/END + (أي horizontal
+# whitespace أو آخر سطر). نمط ثابت الطول، مفيش أي كمية غير محدودة فيه.
+_MARKER_RE = re.compile(r"-----(BEGIN|END)(?=[ \t\f\v\r\n]|\Z)", re.IGNORECASE)
 
 # فحص سريع قبل المسح: مفيش BEGIN يعني مفيش مفتاح بيبدأ، فالنص ما بيتغيّرش.
-_BEGIN_START_RE = re.compile(r"-----BEGIN(?=[ \r\n]|\Z)", re.IGNORECASE)
+# لازم يقبل نفس الـwhitespace اللي _MARKER_RE بيقبله، وإلا كان بيعدي علامة.
+_BEGIN_START_RE = re.compile(r"-----BEGIN(?=[ \t\f\v\r\n]|\Z)", re.IGNORECASE)
 
-# اسم العلامة لازم يحتوي على الكلمتين دول، والبحث بيتم في نافذة ثابتة الطول
-# على النص الأصلي نفسه (بدون slice) عشان التكلفة تفضل ثابتة لكل علامة.
-_TAIL_WORD_RE = re.compile(r"PRIVATE KEY", re.IGNORECASE)
+# اسم العلامة لازم يحتوي على الكلمتين دول. المسافة بينهم ممكن تكون TAB أو
+# أكتر من مسافة، والبحث بيتم في نافذة ثابتة الطول على النص الأصلي نفسه
+# (بدون slice) عشان التكلفة تفضل ثابتة لكل علامة.
+_TAIL_WORD_RE = re.compile(r"PRIVATE[ \t\f\v]+KEY", re.IGNORECASE)
 
 # أول كلمة في اسم العلامة (بحد أقصى 64 حرف من بعد العلامة).
-_FIRST_WORD_RE = re.compile(r"[ \t]*([A-Za-z0-9]+)")
+_FIRST_WORD_RE = re.compile(r"[ \t\f\v]*([A-Za-z0-9]+)")
+
+# تخطي كل الـhorizontal whitespace اللي بعد العلامة نفسها.
+_LEADING_HWS_RE = re.compile(r"[ \t\f\v]*")
 
 # العلامة الكاملة بتنتهي بخمس شرطات.
 _MARKER_DASHES = "-----"
 _TAIL_WORD = "PRIVATE KEY"
 _TAIL_WINDOW = 64      # آخر 64 حرف قبل الشرطات اللي بيتفحصوا للاسم
 _LABEL_PROBE = 64      # أول 64 حرف بعد العلامة اللي بيتفحصوا للعلامة المبتورة
-_MAX_TRAILING_WS = 8   # أقصى مسافات زائدة بتتشال من آخر السطر
+_MAX_TRAILING_WS = 64  # أقصى مسافات/Tabs زائدة بتتشال من آخر السطر
 
 # أقصى طول مقبول لسطر العلامة نفسه. لو السطر أطول من كده ومفيش فيه نهاية
 # العلامة، بنتعامل معاه كمفتاح مفتوح (fail-closed) مش كنص آمن.
@@ -116,10 +129,10 @@ _PROSE = 4           # نص عادي فيه كلمة BEGIN/END
 
 
 def _trim_trailing_ws(text: str, start: int, end: int) -> int:
-    """آخر السطر بعد تقليم المسافات الزائدة (بحد أقصى ثابت)."""
+    """آخر السطر بعد تقليم المسافات والـTabs الزائدة (بحد أقصى ثابت)."""
     limit = max(start, end - _MAX_TRAILING_WS)
     index = end
-    while index > limit and text[index - 1] in " \t\r":
+    while index > limit and text[index - 1] in _HWS + "\r":
         index -= 1
     return index
 
@@ -200,9 +213,9 @@ class PrivateKeyScanner:
                 line_start = match.start()
                 line_end = len(text) if newline == -1 else newline
 
-            rest_start = match.end()
-            if text.startswith(" ", rest_start):
-                rest_start += 1
+            # كل الـhorizontal whitespace بعد العلامة بيتخطى (مسافة، TAB،
+            # أكتر من مسافة)، وإلا كان اسم العلامة بيتقرا غلط.
+            rest_start = _LEADING_HWS_RE.match(text, match.end(), line_end).end()
 
             kind = _classify(text, rest_start, line_end)
             is_begin = match.group(1).upper() == "BEGIN"
