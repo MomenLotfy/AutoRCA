@@ -261,8 +261,8 @@ def test_malformed_nested_markers_on_one_line():
 
 def test_many_keys_on_one_line_all_redacted():
     """
-    200 مفتاح على سطر واحد. سياسة السطر الواحد إن المنطقة من أول BEGIN لآخر
-    السطر بتتنقى كتلة واحدة، فالنتيجة توكن واحد — والمهم إن مفيش جسم ظاهر.
+    200 مفتاح على سطر واحد: كل مفتاح بيتقفل لوحده وبيطلع توكن، ومفيش جسم
+    ظاهر. (قبل إصلاح السطر الواحد كانت النتيجة توكن واحد للنص كله.)
     """
     scanner = PrivateKeyScanner()
     bodies = [_line(f"MK{index:02d}") for index in range(200)]
@@ -272,8 +272,8 @@ def test_many_keys_on_one_line_all_redacted():
 
     output, count = scanner.apply(text)
 
-    assert count == 1
-    assert output == PRIVATE_KEY_TOKEN
+    assert count == 200
+    assert output.count(PRIVATE_KEY_TOKEN) == 200
     for body in bodies:
         assert body not in output
 
