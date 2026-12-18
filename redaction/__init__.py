@@ -9,7 +9,8 @@ redaction
 - llm/service + client   قبل إرسال أي شيء للمزود.
 - reporting renderer     قبل إخراج التقرير النهائي.
 - web_app                قبل إرجاع أي رد من الـ API، وقبل كتابة رسالة خطأ.
-- logging filter         قبل كتابة أي سجل.
+- logging filter         قبل كتابة أي سجل — على مستوى السجل نفسه (LogRecord)
+                          عشان كل الـloggers والـhandlers تتغطى، مش الـroot بس.
 
 الاستخدام السريع:
     from redaction import redact_text, redact_structure
@@ -18,7 +19,14 @@ redaction
 -----------------------------------------------------------------------------
 """
 
-from redaction.logging_filter import RedactionLogFilter, install_log_filter
+from redaction.logging_filter import (
+    RedactionLogFilter,
+    RedactionLogRecord,
+    active_redactor,
+    install_log_filter,
+    install_log_redaction,
+    uninstall_log_redaction,
+)
 from redaction.patterns import DEFAULT_RULES, NON_SECRET_VALUES, RedactionRule, looks_like_secret
 from redaction.redactor import (
     RedactionReport,
@@ -32,12 +40,16 @@ __all__ = [
     "DEFAULT_RULES",
     "NON_SECRET_VALUES",
     "RedactionLogFilter",
+    "RedactionLogRecord",
     "RedactionReport",
     "RedactionRule",
     "Redactor",
     "default_redactor",
+    "active_redactor",
     "install_log_filter",
+    "install_log_redaction",
     "looks_like_secret",
     "redact_structure",
     "redact_text",
+    "uninstall_log_redaction",
 ]
