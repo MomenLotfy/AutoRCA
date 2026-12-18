@@ -36,6 +36,7 @@ from collectors.git_collector import (
     validate_commit_ref,
 )
 from pipeline import AnalysisPipeline, PipelineInput
+from redaction import install_log_filter
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
@@ -194,6 +195,7 @@ def _timestamp_id() -> str:
 
 
 def main(argv=None) -> int:
+    install_log_filter()
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
