@@ -28,6 +28,7 @@ from typing import Dict, List, Optional
 from engine.rule_engine import Hypothesis, RuleEngine
 from engine.scoring_engine import ScoringEngine
 from config.rules_config import RulesConfig
+from redaction import redact_text
 
 
 class RCARequestBuilderError(ValueError):
@@ -186,9 +187,13 @@ class RCARequestBuilder:
             if h.id != selected.id and h.status in ("rejected", "low_confidence")
         ]
 
-        diff_excerpt = self._truncate(diff_source or "", self._max_diff_lines)
-        log_excerpt = self._build_log_excerpt(
-            log_source or "", supporting_evidence + contradicting_evidence
+        # حد التنقية الثاني: المقاطع قبل ما تدخل حمولة الـ LLM، حتى لو
+        # الاستدعاء جه من مسار لم يمر على تنقية المصادر.
+        diff_excerpt = redact_text(self._truncate(diff_source or "", self._max_diff_lines))
+        log_excerpt = redact_text(
+            self._build_log_excerpt(
+                log_source or "", supporting_evidence + contradicting_evidence
+            )
         )
 
         return RCARequest(
@@ -216,11 +221,12 @@ class RCARequestBuilder:
 
         summary = self._render_summary_text(taxonomy_entry, evidence["data"])
 
+        raw_reference = evidence.get("raw_reference")
         return {
             "evidence_id": evidence["id"],
             "failure_type_id": failure_type_id,
-            "summary": summary,
-            "raw_reference": evidence.get("raw_reference"),
+            "summary": redact_text(summary),
+            "raw_reference": redact_text(raw_reference) if raw_reference else raw_reference,
         }
 
     @staticmethod
