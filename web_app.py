@@ -147,6 +147,40 @@ def _analysis_id() -> str:
     return f"AR{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S%f')[:-3]}"
 
 
+def resolve_commit_field(payload: dict) -> Optional[str]:
+    """
+    عقد الـ API لحقل commit — من غير أي str() تحويل ضمني:
+
+    - الحقل مش موجود            → None (السلوك الافتراضي: diff آخر commit)
+    - الحقل null                → None (يعني "مش محدد"، زي إنه مش موجود)
+    - نص صالح                   → بيتحقق بـ validate_commit_ref ويرجع منظّف
+    - نص فاضي أو مسافات بس      → AnalysisRequestError (400)
+    - أي نوع تاني (رقم/بوليان/لستة/أوبجكت) → AnalysisRequestError (400)
+
+    أي نوع مش نص بيترفض قبل ما يوصل لـ GitCollector أصلًا.
+    """
+    if "commit" not in payload:
+        return None
+
+    raw = payload["commit"]
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise AnalysisRequestError(
+            "The commit field must be a string SHA or reference, not "
+            f"{type(raw).__name__}. Leave it out to use the latest commit."
+        )
+    if not raw.strip():
+        raise AnalysisRequestError(
+            "The commit field is empty. Leave it out to use the latest commit, "
+            "or pass a real SHA or reference."
+        )
+    try:
+        return validate_commit_ref(raw)
+    except GitRefValidationError as exc:
+        raise AnalysisRequestError(str(exc)) from exc
+
+
 def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> dict:
     settings = settings or AutoRCAHandler.settings
 
@@ -159,12 +193,7 @@ def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> d
 
     # قيمة الـ commit بتتحقق هنا قبل أي استخدام (حتى مع no_diff، لأنها
     # بتظهر في التقرير) — مدخل غير صالح بيرجع 400 برسالة واضحة، مش diff فاضي.
-    commit_input = payload.get("commit") or None
-    if commit_input is not None:
-        try:
-            commit_input = validate_commit_ref(str(commit_input))
-        except GitRefValidationError as exc:
-            raise AnalysisRequestError(str(exc)) from exc
+    commit_input = resolve_commit_field(payload)
 
     repo_path = resolve_input_path(repo, settings, "repository")
     try:
