@@ -90,7 +90,7 @@ def test_exactly_at_the_old_boundary_and_beyond():
 # =============================================================================
 
 
-def test_unterminated_pem_redacts_the_whole_body_and_keeps_the_rest_of_the_log():
+def test_unterminated_pem_redacts_to_the_end_of_the_text():
     key_body = _body(30000)
     text = (
         "service started\n"
@@ -104,10 +104,10 @@ def test_unterminated_pem_redacts_the_whole_body_and_keeps_the_rest_of_the_log()
 
     _assert_no_part_visible(key_body, report.text)
     assert PRIVATE_KEY_TOKEN in report.text
-    # باقي اللوج غير الحساس بيفضل زي ما هو.
+    # السياسة النهائية: مفيش END يعني النهاية مش مثبتة، فبيتنقى لآخر النص.
     assert "service started" in report.text
-    assert "[build] step 4/4 done" in report.text
-    assert "listening on :8080" in report.text
+    assert "[build] step 4/4 done" not in report.text
+    assert "listening on :8080" not in report.text
 
 
 def test_unterminated_pem_that_runs_to_the_end_of_the_text():
@@ -128,7 +128,7 @@ def test_unterminated_pem_with_base64_padding_lines():
     redacted = redact_text(text)
 
     _assert_no_part_visible(key_body, redacted)
-    assert "[app] done" in redacted
+    assert "[app] done" not in redacted  # fail-closed: مفيش END مثبت
 
 
 # =============================================================================
@@ -235,7 +235,8 @@ def test_many_unterminated_keys_do_not_blow_up():
 
     assert elapsed < 3.0, f"حالة سيئة خدت وقت طويل: {elapsed:.2f}s"
     assert "PRIVATE KEY-----" not in redacted
-    assert redacted.count(PRIVATE_KEY_TOKEN) == 2000
+    # أول BEGIN بلا END بينهي المسح: بديل واحد والباقي كله متغطي.
+    assert redacted == PRIVATE_KEY_TOKEN
 
 
 def test_almost_key_text_without_a_marker_is_untouched():
@@ -274,16 +275,15 @@ def test_pem_is_no_longer_handled_by_a_length_capped_pattern():
     assert all("PRIVATE KEY" not in rule.pattern.pattern for rule in DEFAULT_RULES)
 
 
-def test_block_size_limit_fails_closed(monkeypatch):
-    """لو جسم المفتاح تعدى الحد الأقصى بلا END: يتنقى لآخر النص (fail-closed)."""
+def test_search_window_boundary_fails_closed(monkeypatch):
+    """لو END بره نافذة البحث: يتنقى لآخر النص (fail-closed)، مش جزء منه."""
     from redaction import private_keys
 
-    monkeypatch.setattr(private_keys, "MAX_BLOCK_CHARS", 100)
+    monkeypatch.setattr(private_keys, "MAX_END_SEARCH_CHARS", 100)
     key_body = _body(500)
-    text = f"head\n-----BEGIN PRIVATE KEY-----\n{key_body}\n[app] done\n"
+    text = f"head\n-----BEGIN PRIVATE KEY-----\n{key_body}\n-----END PRIVATE KEY-----\n[app] done\n"
 
     redacted = redact_text(text)
 
-    assert key_body.splitlines()[0] not in redacted
-    assert redacted.startswith("head\n")
-    assert redacted.rstrip().endswith(PRIVATE_KEY_TOKEN)
+    _assert_no_part_visible(key_body, redacted)
+    assert redacted == f"head\n{PRIVATE_KEY_TOKEN}"
