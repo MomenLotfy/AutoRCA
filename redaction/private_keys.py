@@ -43,14 +43,21 @@ redaction/private_keys.py
 10) أكتر من مفتاح على نفس السطر: الإقفال بيمشي من آخر شرطة في علامة END
     نفسها (مش من آخر السطر)، فالـBEGIN اللي بعدها على نفس السطر بيتقرا
     ويتنقى. العلامة بتاخد سطرها كله بس لو مفيش حاجة بعده غير whitespace.
+11) العلامات الملزوقة: اللي بعد BEGIN/END إما whitespace (السلوك العادي)،
+    أو اسم مفتاح معروف ملزوق من غير whitespace (PRIVATE KEY, RSA PRIVATE
+    KEY, EC PRIVATE KEY, DSA PRIVATE KEY, OPENSSH PRIVATE KEY, ENCRYPTED
+    PRIVATE KEY, PGP PRIVATE KEY BLOCK) بأي حالة حروف أو ببادئة مقطوعة منه،
+    زي "-----BEGINPRIVATE KEY-----". أي كلام تاني ملزوق (زي "-----BEGINNING"
+    أو "-----BEGINNER" أو اسم مجهول) مش علامة، ويفضل نص عادي.
 
 التكلفة (بالظبط، مش تقديرية):
 - الوقت O(n): مسحة واحدة على النص (finditer على نمط ثابت الطول)، وكل علامة
   بتتفحص مرة واحدة بشغل ثابت محدود (probe بحد أقصى 128 حرف، regex مفردات
   واحد عليه، split عليه، وفحص حرفين في الآخر). بحث PRIVATE KEY في الاسم
-  الكامل بيتم مرة واحدة لكل سطر (أول وآخر match في السطر بيتحسبوا ويتخزنوا)،
-  وبحث شرطات END كذلك بيتخزن لكل سطر: كل بحث جديد بيبدأ بعد آخر شرطات
-  اتلقت، فالمسافات اللي بتتفحص متقاطعة مش متكررة.
+  الكامل بيتم مرة واحدة لكل سطر (آخر match في السطر بيتحسب ويتخزن)، وبحث
+  شرطات END كمان بيتخزن لكل سطر: كل بحث جديد بيبدأ بعد آخر شرطات اتلقت،
+  فالمسافات اللي بتتفحص متقاطعة مش متكررة. فحص الاسم الملزوق محدود بـ32
+  حرف ثابتين لكل علامة.
 - ذاكرة الإدخال: O(n) وهي str المستدعي نفسه؛ إحنا مش بنعمل نسخة منه.
 - الحالة المؤقتة: O(1) — عدادات، حدود السطر الحالي، مواضع PRIVATE KEY فيه،
   وprobe ثابت الطول. مفيش slice متغير الطول في المسار الساخن.
@@ -75,13 +82,26 @@ from typing import Optional, Tuple
 
 PRIVATE_KEY_TOKEN = "[REDACTED:PRIVATE_KEY]"
 
-# بيدوّر على بداية أي علامة: خمس شرطات + BEGIN/END + أي whitespace أو آخر
-# نص. نمط ثابت الطول، مفيش أي كمية غير محدودة فيه.
-_MARKER_RE = re.compile(r"-----(BEGIN|END)(?=\s|\Z)", re.IGNORECASE)
+# بيدوّر على بداية أي علامة: خمس شرطات + BEGIN/END. مفيش lookahead هنا:
+# اللي بعد الكلمة بيتقرر في _label_start، إما whitespace أو اسم معروف
+# ملزوق أو رفض (زي "-----BEGINNING").
+_MARKER_RE = re.compile(r"-----(BEGIN|END)", re.IGNORECASE)
 
 # فحص سريع قبل المسح: مفيش BEGIN يعني مفيش مفتاح بيبدأ، فالنص ما بيتغيّرش.
-# لازم يقبل نفس الـwhitespace اللي _MARKER_RE بيقبله، وإلا كان بيعدي علامة.
-_BEGIN_START_RE = re.compile(r"-----BEGIN(?=\s|\Z)", re.IGNORECASE)
+_BEGIN_START_RE = re.compile(r"-----BEGIN", re.IGNORECASE)
+
+# أسماء المفاتيح المعروفة اللي بيتقبل إنها ملزوقة بعد BEGIN/END من غير
+# whitespace، زي "-----BEGINPRIVATE KEY-----".
+_GLUED_LABELS = (
+    "PRIVATE KEY",
+    "RSA PRIVATE KEY",
+    "EC PRIVATE KEY",
+    "DSA PRIVATE KEY",
+    "OPENSSH PRIVATE KEY",
+    "ENCRYPTED PRIVATE KEY",
+    "PGP PRIVATE KEY BLOCK",
+)
+_GLUED_PROBE = 32      # أقصى عدد حروف بيتقرا كاسم ملزوق (ثابت التكلفة)
 
 # الكلمتين اللي بيعرّفوا اسم أي مفتاح خاص. [^\S\n] = أي whitespace ما عدا
 # الـnewline: مسافة، TAB، CR، FF، VT، NBSP وأي Unicode space. حرف واحد في
@@ -184,6 +204,40 @@ class _LineInfo:
         return _TAIL_WORD_RE.search(text, start, stop) is not None
 
 
+def _label_start(text: str, keyword_end: int, line_end: int) -> Optional[int]:
+    """
+    بيحدد بداية اسم العلامة بعد BEGIN/END، أو None لو اللي بعد الكلمة مش
+    علامة:
+    - whitespace أو آخر سطر: بداية الاسم بعد الـwhitespace (السلوك العادي).
+    - كلام ملزوق: يتقبل بس لو كان بادئة لاسم مفتاح معروف (PRIVATE KEY،
+      RSA PRIVATE KEY، EC PRIVATE KEY، DSA PRIVATE KEY، OPENSSH PRIVATE KEY،
+      ENCRYPTED PRIVATE KEY، PGP PRIVATE KEY BLOCK). "-----BEGINNING"
+      و"-----BEGINNER" مش بادئة لأي اسم منهم، فبيفضلوا نص عادي.
+    """
+    if keyword_end >= line_end:
+        return keyword_end  # آخر سطر: علامة من غير اسم
+
+    if text[keyword_end].isspace() and text[keyword_end] != "\n":
+        return _LEADING_HWS_RE.match(text, keyword_end, line_end).end()
+
+    probe_end = min(line_end, keyword_end + _GLUED_PROBE)
+    index = keyword_end
+    while index < probe_end:
+        char = text[index]
+        if not (char.isalnum() or (char.isspace() and char != "\n")):
+            break
+        index += 1
+    candidate = " ".join(text[keyword_end:index].split()).upper()
+    if not candidate:
+        return None
+    for label in _GLUED_LABELS:
+        if candidate == label or label.startswith(candidate):
+            return keyword_end  # الاسم الملزوق نفسه هو بداية الاسم
+        if candidate.startswith(label + " "):
+            return keyword_end  # اسم معروف وبعده باقي الاسم
+    return None
+
+
 def _classify(
     text: str, rest_start: int, line_end: int, line: _LineInfo
 ) -> int:
@@ -256,8 +310,10 @@ class PrivateKeyScanner:
                 line.refresh(text, match.start())
 
             # أي whitespace بعد العلامة بيتخطى (مسافة، TAB، CR، NBSP، أكتر
-            # من مسافة)، وإلا كان اسم العلامة بيتقرا غلط.
-            rest_start = _LEADING_HWS_RE.match(text, match.end(), line.end).end()
+            # من مسافة)، أو اسم معروف ملزوق من غير whitespace.
+            rest_start = _label_start(text, match.end(), line.end)
+            if rest_start is None:
+                continue  # مش علامة: كلام عادي بعد BEGIN/END
 
             if match.group(1).upper() == "BEGIN":
                 kind = _classify(text, rest_start, line.end, line)
