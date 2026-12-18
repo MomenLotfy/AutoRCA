@@ -276,26 +276,55 @@ def _random_cases():
                 f"{begin}{ws}{label}-----\nx\n-----END PRIVATE KEY----- {begin}{ws}PRIVATE KEY-----\n"
                 f"{payload}\npost\n"
             )
-        cases.append((text, payload))
+        kind = "with_end" if shape < 0.45 else "no_end" if shape < 0.75 else "nested" if shape < 0.9 else "two_on_one_line"
+        cases.append((text, payload, label, kind))
     return cases
+
+
+_KNOWN_KEY_LABELS = frozenset(
+    {
+        "PRIVATE KEY",
+        "private key",
+        "Private\tKey",
+        "PRIVATE\tKEY",
+        "RSA PRIVATE KEY",
+        "EC PRIVATE KEY",
+        "OPENSSH PRIVATE KEY",
+        "ENCRYPTED PRIVATE KEY",
+        "PGP PRIVATE KEY BLOCK",
+        "PRIVATE KEY " + "N" * 200,
+        "PRIVATE KEY " + "N" * 5000,
+    }
+)
 
 
 def test_randomized_marker_shapes_never_leak():
     """
-    4000 حالة بنفس الـseed اللي استخدمتها في المراجعة. قبل الإصلاح: 232
-    تسريب (كلهم في شكل 'مفتاحين على سطر واحد'). بعد الإصلاح: صفر.
+    4000 حالة بنفس الـseed اللي استخدمتها في المراجعة (منهم الـ402 حالة
+    "مفتاحين على سطر واحد"). قبل إصلاح السطر الواحد: 232 تسريب. بعد إصلاح
+    السطر الواحد والعلامات الملزوقة: صفر.
+
+    الاختبار بيفحص تلات حاجات: مفيش جسم ظاهر، ومفيش تسريب جزئي (تنقية حصلت
+    وبعض الجسم ظهر)، وكل حالة شكلها معروف إنها مفتاح لازم تتعرف وتتنقى —
+    مش بس "مفيش تسريب".
     """
     scanner = PrivateKeyScanner()
     leaks = []
+    unrecognized = []
+    partial = []
 
-    for text, payload in _random_cases():
-        output, _ = scanner.apply(text)
-        for line in payload.splitlines():
-            if line in output:
-                leaks.append(text[:100])
-                break
+    for text, payload, label, kind in _random_cases():
+        output, count = scanner.apply(text)
+        if any(line in output for line in payload.splitlines()):
+            leaks.append(text[:100])
+            if output != text:
+                partial.append(text[:100])
+        if kind == "with_end" and label in _KNOWN_KEY_LABELS and count < 1:
+            unrecognized.append(text[:100])
 
     assert leaks == [], f"{len(leaks)} تسريب، مثال: {leaks[0]!r}"
+    assert partial == [], f"{len(partial)} تسريب جزئي، مثال: {partial[0]!r}"
+    assert unrecognized == [], f"{len(unrecognized)} علامة معروفة ما اتعرفتش، مثال: {unrecognized[0]!r}"
 
 
 # =============================================================================
