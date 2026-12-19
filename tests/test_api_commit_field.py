@@ -28,6 +28,7 @@ from pathlib import Path
 import pytest
 
 import web_app
+from access import AccessPolicy
 from collectors.git_collector import GitCollector as RealGitCollector
 from web_app import AutoRCAHandler, RateLimiter, WebSettings
 
@@ -121,7 +122,8 @@ def _post(base_url: str, payload: dict) -> tuple[int, dict]:
 
 
 def _head_sha(repo: Path) -> str:
-    return RealGitCollector(str(repo)).resolve_commit_sha("HEAD")
+    policy = AccessPolicy.from_roots([str(repo.parent)], max_bytes=8 * 1024 * 1024)
+    return RealGitCollector(policy.open_dir(str(repo))).resolve_commit_sha("HEAD")
 
 
 # =============================================================================

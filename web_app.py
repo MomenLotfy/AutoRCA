@@ -401,9 +401,7 @@ def _analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> 
         # مسار المستودع بيتحوّل لكائن مفوّض واحد — مفيش مسار خام بيعدّي.
         repo_dir = policy.open_dir(repo)
         try:
-            # 5D بيحوّل العقد ده لـAuthorizedDir؛ لحد ساعتها الـdir مفوّض
-            # ومقفول على الجذر، والمسار جاي منه مش من مدخل المستخدم.
-            git = GitCollector(repo_dir.real_path)
+            git = GitCollector(repo_dir)
         except GitCollectorError:
             raise AnalysisRequestError(
                 "The repository path is not a readable Git repository."

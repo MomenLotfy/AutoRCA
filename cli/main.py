@@ -234,7 +234,7 @@ def run_analyze(args: argparse.Namespace) -> int:
             _print_error(f"[error] {e}")
             return 1
         try:
-            git_collector = GitCollector(repo_dir.real_path)
+            git_collector = GitCollector(repo_dir)
         except GitCollectorError as e:
             _print_error(f"[error] {e}")
             return 1

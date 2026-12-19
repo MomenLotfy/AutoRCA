@@ -21,9 +21,14 @@ revision، وده كان بيسمح بحاجات زي --output=<path> إن git �
 
 from __future__ import annotations
 
+import os
 import re
+import stat
 import subprocess
-from pathlib import Path
+import tempfile
+from typing import Dict, Optional, Sequence, Tuple
+
+from access import AuthorizedDir
 
 # أقصى طول معقول لاسم ref (git نفسه بيحدد أسماء الـ refs بـ 1024 بايت،
 # وأسماء الفروع العملية أقصر بكثير).
@@ -88,74 +93,323 @@ def validate_commit_ref(value: str) -> str:
     return ref
 
 
+# مهل التنفيذ: git ما بيعيش أكتر من كده في أي استدعاء.
+GIT_TIMEOUT_SECONDS = 30
+
+# أقصى حجم لملف gitfile (ملف .git اللي بيشاور على git dir تاني).
+MAX_GITFILE_BYTES = 4096
+
+# كل رسائل الـcollector بلا أي مسار: الخطأ بيوصف الحالة، مش المكان.
+_NOT_A_REPOSITORY = "The path is not a Git repository."
+_UNREADABLE_METADATA = "The Git repository metadata could not be read."
+_GIT_DIR_OUTSIDE = "The Git directory is outside the directories this tool may read."
+_WORKTREE_REFUSED = (
+    "This repository is a Git worktree whose Git directory is outside the allowed "
+    "directories. Add that Git directory to AUTORCA_GIT_DIRS to allow it."
+)
+_ALTERNATES_REFUSED = "This repository uses an objects alternates file, which is not allowed."
+_GIT_FAILED = "git could not complete the request."
+_GIT_TIMEOUT = "git did not finish within the time limit."
+_EMPTY_DIFF = "git returned an empty diff for this commit."
+
+_O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+_O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_O_PATH = getattr(os, "O_PATH", 0)
+
+
+def _configured_git_dirs(env: Dict[str, str]) -> Tuple[str, ...]:
+    """
+    `AUTORCA_GIT_DIRS`: مسارات git إضافية مسموحة صريحة (worktrees الشرعية)،
+    مفصولة بـ`os.pathsep`. كل مسار لازم يكون موجود ودليل حقيقي.
+    """
+    raw = (env.get("AUTORCA_GIT_DIRS") or "").strip()
+    if not raw:
+        return ()
+    allowed = []
+    for part in raw.split(os.pathsep):
+        candidate = part.strip()
+        if not candidate:
+            continue
+        if not os.path.isabs(candidate):
+            raise GitCollectorError("Every AUTORCA_GIT_DIRS entry must be an absolute path.")
+        real = os.path.realpath(candidate)
+        if not os.path.isdir(real):
+            raise GitCollectorError("Every AUTORCA_GIT_DIRS entry must be an existing directory.")
+        allowed.append(real)
+    return tuple(dict.fromkeys(allowed))
+
+
+def _is_inside(path: str, boundaries: Sequence[str]) -> bool:
+    real = os.path.realpath(path)
+    for boundary in boundaries:
+        if real == boundary:
+            return True
+        prefix = "/" if boundary == "/" else boundary + "/"
+        if real.startswith(prefix):
+            return True
+    return False
+
+
 class GitCollector:
     """
-    يُنشأ بمسار repository محلي واحد. لا يحتفظ بأي حالة بين استدعاءات
-    collect_diff المتعددة — كل استدعاء عملية git مستقلة.
+    يُنشأ بـ`AuthorizedDir` واحد من `AccessPolicy.open_dir()` — مش بمسار.
+    كل استدعاء git مستقل: بيئة معزولة، cwd مثبّت على الـfd، تحقق من هوية
+    المستودع بعد التشغيل، ورفض worktrees وalternates افتراضيًا.
     """
 
-    def __init__(self, repo_path: str) -> None:
-        resolved = Path(repo_path).resolve()
-        if not resolved.exists():
-            raise GitCollectorError(f"المسار غير موجود: {resolved}")
-        if not (resolved / ".git").exists():
-            raise GitCollectorError(f"المسار ليس git repository: {resolved}")
-        self.repo_path = str(resolved)
+    def __init__(self, repo_dir: AuthorizedDir, *, env: Optional[Dict[str, str]] = None) -> None:
+        if not isinstance(repo_dir, AuthorizedDir):
+            raise TypeError(
+                "GitCollector needs an AuthorizedDir from AccessPolicy.open_dir()."
+            )
+        self._dir = repo_dir
+        self.repo_path = repo_dir.real_path
+        self._root = repo_dir.root
+        source_env = dict(os.environ if env is None else env)
+        self._extra_git_dirs = _configured_git_dirs(source_env)
+        # HOME مؤقت: git مش هيقرأ أي إعداد شخصي، ومفيش ملفات بتتكتب في بيت المستخدم.
+        self._home = tempfile.TemporaryDirectory(prefix="autorca-git-home-")
+        self._env = self._build_env(source_env)
+        self._cwd, self._cwd_is_pinned = self._pin_cwd()
+        self._git_dir = self._locate_git_dir()
+        self._refuse_alternates()
+        self._verify_identity()
 
+    # ------------------------------------------------------------------
+    # الإعداد
+    # ------------------------------------------------------------------
+    def _build_env(self, source: Dict[str, str]) -> Dict[str, str]:
+        """
+        بيئة من الصفر: مفيش أي `GIT_*` موروث، فـGIT_DIR / GIT_WORK_TREE /
+        GIT_ALTERNATE_OBJECT_DIRECTORIES / GIT_EXTERNAL_DIFF مش موجودين أصلًا.
+        """
+        return {
+            "PATH": source.get("PATH") or "/usr/local/bin:/usr/bin:/bin",
+            "HOME": self._home.name,
+            "TMPDIR": self._home.name,
+            "LANG": "C",
+            "LC_ALL": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ASKPASS": "/bin/true",
+            "GIT_PAGER": "cat",
+            "PAGER": "cat",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_ADVICE": "0",
+        }
+
+    def _pin_cwd(self) -> Tuple[str, bool]:
+        """
+        تثبيت الـcwd على الـfd نفسه: `/proc/self/fd/<fd>` على لينكس. على ماك
+        (`/dev/fd` غير مؤكد) بنرجع للمسار مع إعادة تحقق فورية، وده موثّق كحد.
+        """
+        if _O_PATH:
+            pinned = f"/proc/self/fd/{self._dir.fd}"
+            if os.path.isdir(pinned):
+                return pinned, True
+        return self.repo_path, False
+
+    # ------------------------------------------------------------------
+    # فحص الميتاداتا عبر الـfd (مش بالنص)
+    # ------------------------------------------------------------------
+    def _open_entry(self, name: str, flags: int = _O_PATH | _O_NOFOLLOW | _O_CLOEXEC) -> Optional[int]:
+        try:
+            return os.open(name, flags, dir_fd=self._dir.fd)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raise GitCollectorError(_UNREADABLE_METADATA) from None
+
+    def _open_child(self, parent_fd: int, name: str, flags: int) -> Optional[int]:
+        try:
+            return os.open(name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raise GitCollectorError(_UNREADABLE_METADATA) from None
+
+    def _boundaries(self) -> Tuple[str, ...]:
+        return (os.path.realpath(self._root),) + self._extra_git_dirs
+
+    def _locate_git_dir(self) -> str:
+        """
+        بيحدد git dir بأمان: فتح `.git` نسبةً لـfd المستودع مع O_NOFOLLOW.
+
+        - دليل → git dir جوه المستودع.
+        - ملف (gitfile) → بيتقرأ، والهدف لازم يكون جوه الجذر أو جوه
+          `AUTORCA_GIT_DIRS`. الـworktree العادي هدفه برّه، فبيترفض.
+        - غياب `.git` → ممكن يكون bare repo (HEAD + objects).
+        - symlink أو نوع تاني → رفض.
+        """
+        entry = self._open_entry(".git")
+        if entry is None:
+            if self._looks_bare():
+                self._assert_allowed(self.repo_path, _GIT_DIR_OUTSIDE)
+                return self.repo_path
+            raise GitCollectorError(_NOT_A_REPOSITORY)
+
+        try:
+            info = os.fstat(entry)
+            if stat.S_ISDIR(info.st_mode):
+                git_dir = os.path.join(self.repo_path, ".git")
+                self._assert_allowed(git_dir, _GIT_DIR_OUTSIDE)
+                return git_dir
+            if not stat.S_ISREG(info.st_mode):
+                raise GitCollectorError(_NOT_A_REPOSITORY)
+        finally:
+            os.close(entry)
+
+        target = self._read_gitfile()
+        git_dir = target if os.path.isabs(target) else os.path.join(self.repo_path, target)
+        self._assert_allowed(git_dir, _WORKTREE_REFUSED)
+        return git_dir
+
+    def _read_gitfile(self) -> str:
+        fd = self._open_entry(".git", os.O_RDONLY | _O_NOFOLLOW | _O_CLOEXEC)
+        if fd is None:
+            raise GitCollectorError(_NOT_A_REPOSITORY)
+        try:
+            raw = os.read(fd, MAX_GITFILE_BYTES)
+        finally:
+            os.close(fd)
+
+        text = raw.decode("utf-8", errors="replace").strip()
+        prefix = "gitdir:"
+        if not text.startswith(prefix):
+            raise GitCollectorError(_NOT_A_REPOSITORY)
+        target = text[len(prefix):].strip()
+        if not target or "\x00" in target:
+            raise GitCollectorError(_NOT_A_REPOSITORY)
+        return target
+
+    def _looks_bare(self) -> bool:
+        head = self._open_entry("HEAD")
+        if head is None:
+            return False
+        os.close(head)
+        objects = self._open_entry("objects", _O_PATH | _O_NOFOLLOW | _O_CLOEXEC | _O_DIRECTORY)
+        if objects is None:
+            return False
+        os.close(objects)
+        return True
+
+    def _assert_allowed(self, git_dir: str, message: str) -> None:
+        if not _is_inside(git_dir, self._boundaries()):
+            raise GitCollectorError(message)
+
+    def _refuse_alternates(self) -> None:
+        """`objects/info/alternates` غير الفاضي = كائنات من مستودع تاني → رفض."""
+        try:
+            git_dir_fd = os.open(
+                self._git_dir,
+                os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC,
+            )
+        except OSError:
+            raise GitCollectorError(_UNREADABLE_METADATA) from None
+
+        try:
+            objects = self._open_child(
+                git_dir_fd, "objects", os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC
+            )
+            if objects is None:
+                return
+            try:
+                info = self._open_child(
+                    objects, "info", os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC
+                )
+                if info is None:
+                    return
+                try:
+                    alternates = self._open_child(
+                        info, "alternates", os.O_RDONLY | _O_NOFOLLOW | _O_CLOEXEC
+                    )
+                    if alternates is None:
+                        return
+                    try:
+                        content = os.read(alternates, 8192)
+                    finally:
+                        os.close(alternates)
+                finally:
+                    os.close(info)
+            finally:
+                os.close(objects)
+        finally:
+            os.close(git_dir_fd)
+
+        if content.strip():
+            raise GitCollectorError(_ALTERNATES_REFUSED)
+
+    def _verify_identity(self) -> None:
+        """
+        بعد التشغيل: git نفسه بيقول إيه هو الـgit dir والـtoplevel؟ الاتنين
+        لازم يكونوا جوّه الحدود، وإلا المستودع مش اللي إحنا فتحناه.
+        """
+        absolute_git_dir = self._git("rev-parse", "--absolute-git-dir").strip()
+        if not absolute_git_dir or not _is_inside(absolute_git_dir, self._boundaries()):
+            raise GitCollectorError(_GIT_DIR_OUTSIDE)
+
+        bare = self._git("rev-parse", "--is-bare-repository").strip().lower() == "true"
+        if not bare:
+            toplevel = self._git("rev-parse", "--show-toplevel").strip()
+            if not toplevel or not _is_inside(toplevel, self._boundaries()):
+                raise GitCollectorError(_GIT_DIR_OUTSIDE)
+
+    # ------------------------------------------------------------------
+    # تشغيل git
+    # ------------------------------------------------------------------
+    def _git(self, *args: str) -> str:
+        command = ["git"]
+        if not self._cwd_is_pinned:
+            # ماك: مفيش تثبيت بالـfd — بنمرر المسار ونعيد التحقق بعده.
+            command += ["-C", self.repo_path]
+        command += [
+            "-c", "core.fsmonitor=false",
+            "-c", "core.hooksPath=/dev/null",
+            *args,
+        ]
+        try:
+            result = subprocess.run(
+                command,
+                cwd=self._cwd,
+                env=self._env,
+                capture_output=True,
+                text=True,
+                timeout=GIT_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            raise GitCollectorError(_GIT_TIMEOUT) from None
+        except OSError:
+            raise GitCollectorError(_GIT_FAILED) from None
+        if result.returncode != 0:
+            raise GitCollectorError(_GIT_FAILED)
+        return result.stdout
+
+    # ------------------------------------------------------------------
+    # الواجهة القديمة (نفس السلوك، من غير مسارات في الرسائل)
+    # ------------------------------------------------------------------
     def collect_diff(self, commit: str | None = None) -> str:
         """
-        لو commit اتحدد: بيرجّع الـ diff الخاص بيه فقط (git show <commit>).
-        لو مفيش commit: بيرجّع diff آخر commit في الـ history (HEAD~1..HEAD)
-        — أقرب افتراض معقول لـ "آخر تغيير أدى للفشل" لما مفيش commit محدد صراحة.
-
-        قيمة commit بتتحقق قبل ما تتحوّل لـ argv، وأي قيمة غير None بتمر على
-        validate_commit_ref — حتى "" والمسافات، اللي كانت زمان بتسقط على مسار
-        الـ default بدل ما تترفض. مفيش str() تحويل قبل التحقق.
-
-        --no-ext-diff و --no-textconv موجودين في المسارين (الـ default والـ
-        commit) عشان أي external diff driver أو textconv متعرّف في إعدادات
-        الـ repository نفسه ما يتنفّذش في الحالتين، و "--" بيقفل مسار الـ pathspec.
+        لو commit اتحدد: `git show <commit>`. لو مفيش: diff آخر commit
+        (HEAD~1..HEAD). القيمة بتمر على validate_commit_ref قبل أي argv،
+        و`--no-ext-diff --no-textconv` في المسارين عشان أي driver أو textconv
+        متعرّف في إعدادات المستودع ما يتنفّذش.
         """
         if commit is None:
-            args = [
-                "git", "-C", self.repo_path, "diff",
-                "--no-ext-diff", "--no-textconv", "HEAD~1", "HEAD",
-            ]
+            diff = self._git("diff", "--no-ext-diff", "--no-textconv", "HEAD~1", "HEAD")
         else:
             ref = validate_commit_ref(commit)
-            args = [
-                "git", "-C", self.repo_path, "show", "--format=",
-                "--no-ext-diff", "--no-textconv", ref, "--",
-            ]
-
-        result = subprocess.run(args, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise GitCollectorError(
-                f"فشل تنفيذ git diff (commit={commit!r}): {result.stderr.strip()}"
-            )
-        if not result.stdout.strip():
-            raise GitCollectorError(
-                f"git رجّع diff فاضي (commit={commit!r}) — تأكد إن الـ commit موجود "
-                "وفيه تغييرات فعلية."
-            )
-        return result.stdout
+            diff = self._git("show", "--format=", "--no-ext-diff", "--no-textconv", ref, "--")
+        if not diff.strip():
+            raise GitCollectorError(_EMPTY_DIFF)
+        return diff
 
     def resolve_commit_sha(self, ref: str = "HEAD") -> str:
         """بيحوّل ref صالح لـ commit SHA كامل. بيرمي GitRefValidationError لو الـ ref نفسه غير صالح."""
         safe_ref = validate_commit_ref(ref)
-        result = subprocess.run(
-            ["git", "-C", self.repo_path, "rev-parse", "--verify", safe_ref],
-            capture_output=True, text=True,
-        )
-        if result.returncode != 0:
-            raise GitCollectorError(f"فشل تحديد commit sha لـ '{safe_ref}': {result.stderr.strip()}")
-        return result.stdout.strip()
+        return self._git("rev-parse", "--verify", safe_ref).strip()
 
     def resolve_branch(self) -> str:
-        result = subprocess.run(
-            ["git", "-C", self.repo_path, "rev-parse", "--abbrev-ref", "HEAD"],
-            capture_output=True, text=True,
-        )
-        if result.returncode != 0:
-            raise GitCollectorError(f"فشل تحديد اسم الـ branch: {result.stderr.strip()}")
-        return result.stdout.strip()
+        return self._git("rev-parse", "--abbrev-ref", "HEAD").strip()

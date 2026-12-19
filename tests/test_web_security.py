@@ -103,7 +103,7 @@ def test_path_outside_allowed_roots_is_rejected(make_server, tmp_path):
     allowed.mkdir()
     # مستودع Git حقيقي داخل الجذر المسموح، عشان الاختبار يوصل لفحص مسار
     # ملف الـ traceback بدل ما يفشل عند فحص المستودع نفسه.
-    (allowed / ".git").mkdir()
+    subprocess.run(["git", "init", "-q", str(allowed)], check=True, capture_output=True)
     outside = tmp_path / "outside.txt"
     outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
 
@@ -167,6 +167,7 @@ def test_public_bind_without_allowed_roots_refuses_to_start(monkeypatch, capsys)
 import ast
 import os
 import stat
+import subprocess
 from pathlib import Path
 
 import access
@@ -183,9 +184,11 @@ def _token_server(make_server, tmp_path, **overrides):
 
 
 def _repo(root: Path) -> Path:
+    """مستودع git حقيقي: من 5D الـcollector بيتحقق من هوية المستودع بـgit نفسه."""
     repo = root / "repo"
     repo.mkdir(exist_ok=True)
-    (repo / ".git").mkdir(exist_ok=True)
+    if not (repo / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     return repo
 
 
@@ -536,7 +539,7 @@ def test_web_reads_sources_through_the_access_policy(monkeypatch, tmp_path):
     root.mkdir()
     repo = root / "repo"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     log = root / "traceback.log"
     log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
 

@@ -32,12 +32,19 @@ from collectors.git_collector import (
     GitRefValidationError,
     validate_commit_ref,
 )
+from access import AccessPolicy
 from web_app import AutoRCAHandler, RateLimiter, WebSettings
 
 
 def _run_git(repo_path: Path, *args: str) -> None:
     result = subprocess.run(["git", "-C", str(repo_path), *args], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def _collector(path, *, env=None) -> GitCollector:
+    """GitCollector على دليل مفوّض من طبقة الوصول (عقد 5D)."""
+    policy = AccessPolicy.from_roots([str(Path(path).parent)], max_bytes=8 * 1024 * 1024)
+    return GitCollector(policy.open_dir(str(path)), env=env)
 
 
 @pytest.fixture()
@@ -115,7 +122,7 @@ def _post(base_url: str, payload: dict) -> tuple[int, dict]:
 
 
 def test_full_commit_sha_is_accepted(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     sha = collector.resolve_commit_sha("HEAD")
     assert len(sha) == 40
 
@@ -125,7 +132,7 @@ def test_full_commit_sha_is_accepted(real_git_repo):
 
 
 def test_abbreviated_sha_and_ref_forms_are_accepted(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     full_sha = collector.resolve_commit_sha("HEAD")
     branch = collector.resolve_branch()
 
@@ -187,7 +194,7 @@ def test_control_characters_and_unsafe_shapes_are_rejected(value):
 
 
 def test_collect_diff_rejects_option_like_commit_with_clear_error(real_git_repo, probe_file):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
 
     with pytest.raises(GitRefValidationError) as error:
         collector.collect_diff(commit=f"--output={probe_file}")
@@ -200,7 +207,7 @@ def test_collect_diff_rejects_option_like_commit_with_clear_error(real_git_repo,
 
 
 def test_malicious_commit_creates_no_file_anywhere(real_git_repo, probe_file, tmp_path):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     before = {p for p in tmp_path.rglob("*")}
 
     with pytest.raises(GitRefValidationError):
@@ -213,14 +220,14 @@ def test_malicious_commit_creates_no_file_anywhere(real_git_repo, probe_file, tm
 
 def test_unknown_but_valid_commit_still_raises_collector_error(real_git_repo):
     """قيمة صالحة لكن الـ commit مش موجود: خطأ git عادي، مش خطأ تحقق."""
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     with pytest.raises(GitCollectorError) as error:
         collector.collect_diff(commit="0" * 40)
     assert not isinstance(error.value, GitRefValidationError)
 
 
 def test_resolve_commit_sha_rejects_option_like_ref(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     with pytest.raises(GitRefValidationError):
         collector.resolve_commit_sha("--output=/tmp/probe.diff")
 
@@ -265,7 +272,7 @@ def test_cli_rejects_short_option_like_commit(real_git_repo, capsys):
 def test_cli_still_analyzes_a_valid_commit(real_git_repo, tmp_path, capsys):
     traceback_file = tmp_path / "real_traceback.txt"
     traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
-    sha = GitCollector(str(real_git_repo)).resolve_commit_sha("HEAD")
+    sha = _collector(real_git_repo).resolve_commit_sha("HEAD")
 
     parser = build_arg_parser()
     args = parser.parse_args([
@@ -310,7 +317,7 @@ def test_api_rejects_option_like_commit_even_with_no_diff(web_server, real_git_r
 def test_api_still_analyzes_a_valid_commit(web_server, real_git_repo, tmp_path):
     traceback_file = tmp_path / "real_traceback.txt"
     traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
-    sha = GitCollector(str(real_git_repo)).resolve_commit_sha("HEAD")
+    sha = _collector(real_git_repo).resolve_commit_sha("HEAD")
 
     status, body = _post(
         web_server,

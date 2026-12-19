@@ -148,11 +148,17 @@ def _read(path: Path) -> str:
             os.close(authorized.fd)
 
 
+def _collector(path, *, env=None) -> GitCollector:
+    """GitCollector على دليل مفوّض من طبقة الوصول (عقد 5D)."""
+    policy = AccessPolicy.from_roots([str(Path(path).parent)], max_bytes=8 * 1024 * 1024)
+    return GitCollector(policy.open_dir(str(path)), env=env)
+
+
 @pytest.fixture()
 def sources(incident):
     """المصادر الحقيقية كما يجمعها النظام فعليًا (git diff + ملفات)."""
     return {
-        "git_diff": GitCollector(str(incident["repo"])).collect_diff(),
+        "git_diff": _collector(incident["repo"]).collect_diff(),
         "traceback": _read(incident["traceback"]),
         "ci_log": _read(incident["ci_log"]),
     }
@@ -572,7 +578,7 @@ def test_long_private_key_does_not_reach_any_output(tmp_path, pipeline, web_serv
     )
 
     sources = {
-        "git_diff": GitCollector(str(repo)).collect_diff(),
+        "git_diff": _collector(repo).collect_diff(),
         "traceback": _read(traceback_file),
     }
     assert key_body.splitlines()[0] in sources["traceback"], "الاختبار مش بيثبت حاجة"
