@@ -68,11 +68,19 @@ def probe_file(tmp_path) -> Path:
 
 
 @pytest.fixture()
-def web_server():
+def web_server(tmp_path):
+    # من 5B الخادم بيلزم توكن وجذور مسموحة؛ الاختبار بيضبط الاتنين.
     handler = type(
         "ScopedAutoRCAHandler",
         (AutoRCAHandler,),
-        {"settings": WebSettings(host="127.0.0.1"), "limiter": RateLimiter()},
+        {
+            "settings": WebSettings(
+                host="127.0.0.1",
+                token="test-token-for-integration",
+                allowed_roots=(tmp_path,),
+            ),
+            "limiter": RateLimiter(),
+        },
     )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -88,7 +96,10 @@ def _post(base_url: str, payload: dict) -> tuple[int, dict]:
     request = urllib.request.Request(
         f"{base_url}/api/analyze",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "X-AutoRCA-Token": "test-token-for-integration",
+        },
         method="POST",
     )
     try:

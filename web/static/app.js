@@ -12,6 +12,36 @@ const SOURCE_LABELS = {
   test_output: "Test output",
 };
 
+// التوكن: من الـfragment (#t=...) عند فتح الرابط، وبعدها من sessionStorage.
+// الـfragment بيتشال من شريط العنوان بعد الحفظ عشان ما يفضلش في التاريخ
+// ولا في أي نسخة من الرابط بتتشارك.
+const TOKEN_KEY = "autorca.web.token";
+
+const storeTokenFromFragment = () => {
+  const raw = String(window.location.hash || "").replace(/^#/, "");
+  if (!raw) return "";
+  const params = new URLSearchParams(raw);
+  const token = String(params.get("t") || "").trim();
+  if (!token) return "";
+  try {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  } catch (error) {
+    // sessionStorage مقفول: التوكن هيفضل في الذاكرة للجلسة دي بس.
+  }
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  return token;
+};
+
+const storedToken = () => {
+  try {
+    return String(sessionStorage.getItem(TOKEN_KEY) || "").trim();
+  } catch (error) {
+    return "";
+  }
+};
+
+const fragmentToken = storeTokenFromFragment();
+
 const text = (selector, value) => {
   const node = document.querySelector(selector);
   if (node) node.textContent = value ?? "—";
@@ -35,7 +65,7 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
   const data = Object.fromEntries(new FormData(form).entries());
-  const token = String(data.token || "").trim();
+  const token = String(data.token || "").trim() || storedToken() || fragmentToken;
   delete data.token;
   data.no_diff = form.no_diff.checked;
   // الخادم بيفرّق بين "مفيش commit" و"commit فاضي" (الفاضي 400)، فالحقل

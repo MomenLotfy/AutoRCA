@@ -32,6 +32,9 @@ from collectors.git_collector import GitCollector as RealGitCollector
 from web_app import AutoRCAHandler, RateLimiter, WebSettings
 
 
+TEST_TOKEN = "test-token-for-api-commit-field"
+
+
 def _run_git(repo_path: Path, *args: str) -> None:
     result = subprocess.run(["git", "-C", str(repo_path), *args], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -62,8 +65,12 @@ def traceback_file(tmp_path) -> Path:
 
 
 @pytest.fixture()
-def api(monkeypatch):
-    """خادم حقيقي مع GitCollector مُسجِّل: بيثبت مين اتنادى ومين لأ."""
+def api(monkeypatch, tmp_path):
+    """خادم حقيقي مع GitCollector مُسجِّل: بيثبت مين اتنادى ومين لأ.
+
+    من 5B الخادم بيلزم توكن وجذور مسموحة، فالاختبار بيمرر الاتنين (المستودع
+    وملف الـtraceback الاتنين جوه tmp_path).
+    """
     calls: list = []
 
     class RecordingGitCollector:
@@ -80,7 +87,14 @@ def api(monkeypatch):
     handler = type(
         "ScopedAutoRCAHandler",
         (AutoRCAHandler,),
-        {"settings": WebSettings(host="127.0.0.1"), "limiter": RateLimiter()},
+        {
+            "settings": WebSettings(
+                host="127.0.0.1",
+                token=TEST_TOKEN,
+                allowed_roots=(tmp_path,),
+            ),
+            "limiter": RateLimiter(),
+        },
     )
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -96,7 +110,7 @@ def _post(base_url: str, payload: dict) -> tuple[int, dict]:
     request = urllib.request.Request(
         f"{base_url}/api/analyze",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "X-AutoRCA-Token": TEST_TOKEN},
         method="POST",
     )
     try:
