@@ -202,9 +202,9 @@ APPROVE FOR MERGE APPROVAL، وبعد الدمج POST-MERGE APPROVED.
    `docs/stage-4`، `fix/logging-nonstr-and-extra`، `fix/exc-text-raw-disclosure`،
    `backup/main-pre-merge`. مفيش حذف ولا تنظيف اتعمل.
 3. **`origin/main` مرآة محلية، مش تحقق من GitHub.** في clone نضيف من الـbundle
-   اللي فيه المرحلة 4، `origin/main` بيطابق رأس `main` المحلي عند `a93ae66`،
-   لأن `main` في الـbundle ده هو `a93ae66`. وفي شجرة العمل اللي اتعمل فيها
-   الشغل، الـremote لسه أول bundle، فـ`origin/main` فيها بيشاور على لقطة أقدم
-   (`3532341`). الاتنين مرايا محلية مش تحقق من GitHub، ومفيش `push` اتعمل من
-   أي شجرة. وثيقة التسليم كانت سجلت `origin/main = 002352a` قبل دمج المرحلتين
-   3 و4. الحالة الحقيقية على الـremote محتاجة تحقق منفصل.
+   اللي فيه المرحلة 4، `origin/main` بيشاور على `a93ae66`، يعني نفس رأس `main`
+   اللي في الـbundle. وفي شجرة العمل اللي اتعمل فيها الشغل، الـremote لسه أول
+   bundle، فـ`origin/main` فيها بيشاور على لقطة أقدم (`3532341`). الاتنين مرايا
+   محلية مش تحقق من GitHub، ومفيش `push` اتعمل من أي شجرة. وثيقة التسليم كانت
+   سجلت `origin/main = 002352a` قبل دمج المرحلتين 3 و4. الحالة الحقيقية على
+   الـremote محتاجة تحقق منفصل.
