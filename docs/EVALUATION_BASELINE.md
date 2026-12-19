@@ -230,9 +230,10 @@ KeyError: 'PORT'
 ### المؤجل: `INC-FT002-05` وقاعدة الخطوة `optional`
 
 `INC-FT002-05` لسه `incorrect_abstention` عن قصد. الحل المباشر (extractor لـ
-`module_not_found_error` من `ci_log` + قاعدة تصنيف CR008 + وزن تعزيز) بيدّي
-`FT002 / 0.55 / low` للحادثة، لكنه كمان بيقلب `INC-DECOY-03` من
-`correct_abstention` لـ`false_diagnosis`، لأن سجلها فيه `ModuleNotFoundError`
+`module_not_found_error` من `ci_log` + قاعدة تصنيف CR008 + وزن تعزيز): لو
+اتنفذ، المتوقع `FT002 / 0.55 / low` (تقدير من الأوزان والقواعد الحالية، مش
+قياس)، ومتوقع كمان إنه يقلب `INC-DECOY-03` من `correct_abstention`
+لـ`false_diagnosis`، لأن سجلها فيه `ModuleNotFoundError`
 لخطوة معلّمة `optional` والـbuild كمّل بنجاح. القرار المتخذ: **مش مقبول** نكسب
 `macro_f1` (0.8956 → 0.9003، +0.0047) على حساب False Positive جديد. الـ0.8956
 مقاس في `evaluation/baseline.json`؛ والـ0.9003 و+0.0047 **تقدير** من الأوزان
