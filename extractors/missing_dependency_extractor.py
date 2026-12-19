@@ -4,6 +4,7 @@ import re
 from typing import List, Optional, Tuple
 
 from extractors.base import BaseExtractor, ExtractionContext, Location, Observation
+from extractors.frame_paths import is_library_frame
 from extractors.registry import ExtractorMetadata, registry
 
 _PYTHON_MODULE_NOT_FOUND_PATTERN = re.compile(
@@ -17,12 +18,6 @@ _NODE_MODULE_NOT_FOUND_PATTERN = re.compile(
 )
 
 _TRACEBACK_HEADER = "Traceback (most recent call last)"
-
-# نفس القاعدة المطبقة في missing_env_extractor: إطارات المكتبات مش مكان
-# الخطأ في كود المستخدم.
-_LIBRARY_FRAME_PATTERN = re.compile(
-    r"(site-packages|dist-packages|/lib/python|/lib64/python|<frozen|<string)"
-)
 
 _TRACEBACK_FRAME_PATTERN = re.compile(
     r'File\s+"(?P<file>[^"]+)",\s+line\s+(?P<line>\d+)'
@@ -106,7 +101,7 @@ class MissingDependencyTracebackExtractor(BaseExtractor):
             application_frames = [
                 frame
                 for frame in scoped_frames
-                if not _LIBRARY_FRAME_PATTERN.search(frame.group("file"))
+                if not is_library_frame(frame.group("file"))
             ]
             chosen_frame = (
                 application_frames[-1] if application_frames else scoped_frames[-1]

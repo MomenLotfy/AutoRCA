@@ -4,6 +4,7 @@ import re
 from typing import List
 
 from extractors.base import BaseExtractor, ExtractionContext, Location, Observation
+from extractors.frame_paths import is_library_frame
 from extractors.registry import ExtractorMetadata, registry
 
 _KEY_ERROR_PATTERN = re.compile(
@@ -12,12 +13,6 @@ _KEY_ERROR_PATTERN = re.compile(
 )
 
 _TRACEBACK_HEADER = "Traceback (most recent call last)"
-
-# إطارات المكتبات (stdlib / site-packages / إطارات داخلية) مش مكان الخطأ في
-# تطبيق المستخدم، فمينفعش تتسجل كموقع الـ KeyError.
-_LIBRARY_FRAME_PATTERN = re.compile(
-    r"(site-packages|dist-packages|/lib/python|/lib64/python|<frozen|<string)"
-)
 
 _TRACEBACK_FRAME_PATTERN = re.compile(
     r'File\s+"(?P<file>[^"]+)",\s+line\s+(?P<line>\d+)'
@@ -89,7 +84,7 @@ class MissingEnvTracebackExtractor(BaseExtractor):
         application_frames = [
             frame
             for frame in scoped_frames
-            if not _LIBRARY_FRAME_PATTERN.search(frame.group("file"))
+            if not is_library_frame(frame.group("file"))
         ]
         chosen_frame = application_frames[-1] if application_frames else scoped_frames[-1]
         return chosen_frame.group("file"), int(chosen_frame.group("line"))
