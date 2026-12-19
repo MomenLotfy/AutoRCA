@@ -66,7 +66,7 @@ _MODULE_CALLS = {
         "open", "read", "readv", "pread", "sendfile", "scandir", "listdir", "walk",
         "stat", "lstat", "popen", "readlink", "fdopen", "system",
     },
-    "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
+    "shutil": {"copyfile", "copy", "copy2", "copyfileobj", "copytree", "move", "rmtree"},
     "io": {"open"},
     "codecs": {"open"},
     "subprocess": {
@@ -79,7 +79,7 @@ _MODULE_CALLS = {
 }
 _IMPORT_FROM = {
     "os": {"open", "read", "scandir", "listdir", "walk", "stat", "lstat", "popen", "readlink"},
-    "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
+    "shutil": {"copyfile", "copy", "copy2", "copyfileobj", "copytree", "move", "rmtree"},
     "io": {"open"},
     "codecs": {"open"},
     "subprocess": {"run", "Popen", "check_output", "call", "check_call", "getoutput"},
@@ -119,7 +119,8 @@ def _file_operations(tree: ast.AST) -> list[tuple[str, int]]:
     return found
 
 
-def test_only_allowed_modules_touch_the_filesystem():
+def scan_repository() -> list[str]:
+    """كل مخالفات الحدود في المستودع. نفس الدالة اللي بيستخدمها الاختبار الرئيسي."""
     offences = []
     for relative, path in _python_files():
         if _is_allowed(relative):
@@ -127,9 +128,81 @@ def test_only_allowed_modules_touch_the_filesystem():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for kind, line in _file_operations(tree):
             offences.append(f"{relative}:{line} {kind}")
+    return offences
+
+
+def test_only_allowed_modules_touch_the_filesystem():
+    offences = scan_repository()
     assert offences == [], (
         "فتح ملفات/تشغيل عمليات برّه طبقة الوصول أو القايمة المسموحة: "
         + ", ".join(offences)
+    )
+
+
+# =============================================================================
+# اختبار مستقل لكل شكل من الأشكال اللي عدّت قبل التوسيع.
+# كل واحد بيدخل تجاوزًا حقيقيًا في وحدة جديدة في جذر المستودع (مش في مسار
+# مسموح)، ويتأكد إن فحص الحدود بيسقط، وبعدها بيحذف الملف ويتأكد إن الشجرة
+# رجعت نضيفة.
+# =============================================================================
+PROBE_MODULE = "autorca_boundary_probe.py"
+
+
+def _probe_detects(source: str, expected_kind: str) -> None:
+    probe = REPO_ROOT / PROBE_MODULE
+    assert not probe.exists(), "ملف التحقق المؤقت موجود من تشغيل سابق"
+    try:
+        probe.write_text(source, encoding="utf-8")
+        offences = scan_repository()
+        assert any(
+            offence.startswith(f"{PROBE_MODULE}:") and expected_kind in offence
+            for offence in offences
+        ), f"{expected_kind} ما اتلقطش: {offences}"
+    finally:
+        probe.unlink(missing_ok=True)
+    assert not probe.exists(), "ملف التحقق المؤقت ما اتحذفش"
+    assert scan_repository() == [], "المستودع ما رجعش نضيف بعد حذف ملف التحقق"
+
+
+def test_boundary_fails_on_os_popen():
+    _probe_detects(
+        'import os\n\n\ndef probe():\n    return os.popen("cat /etc/passwd").read()\n',
+        "os.popen",
+    )
+
+
+def test_boundary_fails_on_glob_glob():
+    _probe_detects(
+        'import glob\n\n\ndef probe():\n    return glob.glob("/etc/*")\n',
+        "glob.glob",
+    )
+
+
+def test_boundary_fails_on_path_iterdir():
+    _probe_detects(
+        'from pathlib import Path\n\n\ndef probe():\n    return list(Path("/etc").iterdir())\n',
+        "obj.iterdir",
+    )
+
+
+def test_boundary_fails_on_mmap_mmap():
+    _probe_detects(
+        "import mmap\n\n\ndef probe():\n    return mmap.mmap(0, 1)\n",
+        "mmap.mmap",
+    )
+
+
+def test_boundary_fails_on_fileinput_input():
+    _probe_detects(
+        'import fileinput\n\n\ndef probe():\n    return list(fileinput.input(["/etc/hostname"]))\n',
+        "fileinput.input",
+    )
+
+
+def test_boundary_fails_on_os_readlink():
+    _probe_detects(
+        'import os\n\n\ndef probe():\n    return os.readlink("/proc/self/exe")\n',
+        "os.readlink",
     )
 
 

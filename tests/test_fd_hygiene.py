@@ -29,7 +29,7 @@ REQUESTS = 10
 
 FD_SCRIPT = textwrap.dedent(
     """
-    import json, os, subprocess, sys, tempfile, threading, urllib.error, urllib.request
+    import gc, json, os, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
     from http.server import ThreadingHTTPServer
     from pathlib import Path
 
@@ -40,6 +40,17 @@ FD_SCRIPT = textwrap.dedent(
 
     def count():
         return len(os.listdir("/proc/self/fd"))
+
+
+    def stable_count():
+        # أقل عدّ من 5 عينات: خيوط الخادم بتقفل سوكت الاتصال بعد نهاية الرد،
+        # فالعدّ لحظيًا ممكن يلقط fd عابر. تسريب حقيقي بيفضل ظاهر.
+        gc.collect()
+        samples = []
+        for _ in range(5):
+            samples.append(count())
+            time.sleep(0.05)
+        return min(samples)
 
 
     def post(base_url, payload):
@@ -61,11 +72,11 @@ FD_SCRIPT = textwrap.dedent(
     def measure(base_url, payload, expected, rounds):
         status = post(base_url, payload)
         assert status == expected, f"warm-up returned {status}, expected {expected}"
-        before = count()
+        before = stable_count()
         for _ in range(rounds):
             status = post(base_url, payload)
             assert status == expected, f"request returned {status}, expected {expected}"
-        return count() - before
+        return stable_count() - before
 
 
     workdir = Path(tempfile.mkdtemp())
