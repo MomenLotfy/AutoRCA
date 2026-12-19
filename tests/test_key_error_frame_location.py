@@ -144,6 +144,8 @@ LIBRARY_FRAME_PATHS = [
     "/usr/local/lib/python3.11/os.py",
     "/usr/lib/python3/os.py",
     "/usr/lib64/python3.12/os.py",
+    "/usr/local/lib/python3.13t/os.py",
+    r"C:\Python313t\Lib\os.py",
     "/opt/weird prefix/venvs/app-env/lib/python3.11/os.py",
     r"C:\Python311\Lib\os.py",
     r"C:\venvs\app\Lib\site-packages\requests\api.py",
@@ -247,3 +249,57 @@ def test_project_directory_named_lib_python_utils_stays_an_application_frame(pip
     assert len(observations) == 1
     assert observations[0].location.file == "/srv/app/lib/python_utils/helpers.py"
     assert observations[0].location.line == 21
+
+
+WINDOWS_STDLIB_MODULE_NOT_FOUND_TRACEBACK = r"""Traceback (most recent call last):
+  File "C:\app\client.py", line 9, in <module>
+    import httpx
+  File "C:\Python311\Lib\importlib\__init__.py", line 3, in <module>
+    from . import _bootstrap
+ModuleNotFoundError: No module named 'httpx'
+"""
+
+
+def test_module_not_found_location_skips_windows_stdlib_frame(pipeline):
+    result = pipeline.run(
+        PipelineInput(
+            analysis_id="AR-TEST-FRAME-008",
+            sources={"traceback": WINDOWS_STDLIB_MODULE_NOT_FOUND_TRACEBACK},
+        )
+    )
+
+    observations = _observations_of_kind(result, "module_not_found_error")
+    assert len(observations) == 1
+    assert observations[0].location.file == r"C:\app\client.py"
+    assert observations[0].location.line == 9
+
+
+def test_both_extractors_share_one_library_frame_rule():
+    from extractors import missing_dependency_extractor, missing_env_extractor
+
+    assert missing_env_extractor.is_library_frame is is_library_frame
+    assert missing_dependency_extractor.is_library_frame is is_library_frame
+
+
+FREE_THREADED_TRACEBACK = """\
+Traceback (most recent call last):
+  File "/srv/app/main.py", line 18, in <module>
+    PORT = int(os.environ["PORT"])
+  File "/usr/local/lib/python3.13t/os.py", line 679, in __getitem__
+    raise KeyError(key) from None
+KeyError: 'PORT'
+"""
+
+
+def test_key_error_location_skips_free_threaded_stdlib_frame(pipeline):
+    result = pipeline.run(
+        PipelineInput(
+            analysis_id="AR-TEST-FRAME-009",
+            sources={"traceback": FREE_THREADED_TRACEBACK},
+        )
+    )
+
+    observations = _observations_of_kind(result, "key_error")
+    assert len(observations) == 1
+    assert observations[0].location.file == "/srv/app/main.py"
+    assert observations[0].location.line == 18
