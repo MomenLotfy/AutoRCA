@@ -91,8 +91,8 @@ def _log_stage(scenario: str, stage: str, value: object) -> None:
 
 def _collector(repo) -> GitCollector:
     """GitCollector على دليل مفوّض: السيناريو بيعمل مستودعه بنفسه تحت root واحد."""
-    policy = AccessPolicy.from_roots([str(Path(repo).parent)], max_bytes=8 * 1024 * 1024)
-    return GitCollector(policy.open_dir(str(repo)))
+    with AccessPolicy.from_roots([str(Path(repo).parent)], max_bytes=8 * 1024 * 1024) as policy:
+        return GitCollector(policy.open_dir(str(repo)))
 
 
 def create_missing_env_scenario(root: Path) -> ScenarioArtifacts:
