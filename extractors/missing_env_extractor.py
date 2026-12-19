@@ -4,12 +4,15 @@ import re
 from typing import List
 
 from extractors.base import BaseExtractor, ExtractionContext, Location, Observation
+from extractors.frame_paths import is_library_frame
 from extractors.registry import ExtractorMetadata, registry
 
 _KEY_ERROR_PATTERN = re.compile(
     r"KeyError:\s*(?:['\"](?P<key_quoted>[A-Za-z_][A-Za-z0-9_]*)['\"]"
     r"|(?P<key_bare>[A-Za-z_][A-Za-z0-9_]*))"
 )
+
+_TRACEBACK_HEADER = "Traceback (most recent call last)"
 
 _TRACEBACK_FRAME_PATTERN = re.compile(
     r'File\s+"(?P<file>[^"]+)",\s+line\s+(?P<line>\d+)'
@@ -23,8 +26,9 @@ _TRACEBACK_FRAME_PATTERN = re.compile(
         source="traceback",
         produces_kinds=("key_error",),
         description=(
-            "يستخلص KeyError من نص الـ traceback مباشرة، ويحاول ربطه "
-            "بأقرب إطار (file, line) سابق له في نفس الـ traceback."
+            "يستخلص KeyError من نص الـ traceback مباشرة، ويربطه بآخر إطار "
+            "تطبيقي (file, line) في نفس الـ traceback block: إطارات "
+            "site-packages وstdlib مش مكان الخطأ، فبتتخطى."
         ),
     )
 )
@@ -67,8 +71,23 @@ class MissingEnvTracebackExtractor(BaseExtractor):
         if not frames:
             return None, None
 
-        last_frame = frames[-1]
-        return last_frame.group("file"), int(last_frame.group("line"))
+        # الإطارات بتتحصر في الـ traceback block الأخير قبل الخطأ، عشان
+        # tracebacks متسلسلة أو لوج فيه أكتر من تشغيل ميتلخبطوش.
+        block_start = preceding_text.rfind(_TRACEBACK_HEADER)
+        scoped_text = preceding_text[block_start:] if block_start != -1 else preceding_text
+        scoped_frames = list(_TRACEBACK_FRAME_PATTERN.finditer(scoped_text))
+        if not scoped_frames:
+            scoped_frames = frames
+
+        # آخر إطار تطبيقي هو أقرب مكان للخطأ في كود المستخدم. لو كل الإطارات
+        # مكتبات، بنرجع لآخر إطار زي السلوك القديم بدل ما نسيب الموقع فاضي.
+        application_frames = [
+            frame
+            for frame in scoped_frames
+            if not is_library_frame(frame.group("file"))
+        ]
+        chosen_frame = application_frames[-1] if application_frames else scoped_frames[-1]
+        return chosen_frame.group("file"), int(chosen_frame.group("line"))
 
 
 @registry.register(

@@ -6,28 +6,83 @@ redaction/logging_filter.py
 المشكلة اللي التصميم ده بيحلها: فلتر متعلق بالـroot logger ما بيمسكش السجلات
 اللي بتتعمل من logger باسم (logging.getLogger(__name__))، لأن فلاتر الـlogger
 بتتنفذ على الـlogger اللي أنشأ السجل بس، وأيضًا ما بتمسكش الـhandlers المتعلقة
-بـloggers أبناء. النتيجة إن سر بيتطبع كامل لو اتسجل من logger باسم.
+بـloggers أبناء.
 
 الحل: خطّاف واحد موثّق في مكتبة بايثون (logging.setLogRecordFactory) بينقّي
-السجل لحظة إنشائه، قبل ما يوصل لأي logger أو handler أو formatter:
+السجل لحظة إنشائه، قبل ما يوصل لأي logger أو handler أو formatter، وحد تاني
+على السجل نفسه بيغطي التعديل اللي بيحصل بعد الإنشاء.
 
-- كل السجلات بتتنقى مرة واحدة بالظبط، من أي logger: root، باسم، أو متداخل.
-- الإعدادين propagating وnon-propagating الاتنين متغطيين، لأن التنقية بتحصل
-  قبل التوزيع على الـhandlers.
-- الـhandlers المتعلقة بـloggers أبناء مغطاة بنفس السبب، وكمان الـhandlers
-  اللي بتتضاف بعد التثبيت.
-- نص الاستثناء (exc_text) بيتحسب متنقّي أول ما الفورماتير يطلبه، والاستثناءات
-  المتسلسلة (chained) داخلة لأنه بيتحسب بـtraceback.format_exception.
-- مفيش تكرار معالجة: السجل اللي اتنقّى وقت الإنشاء بيتحط عليه علامة،
-  وRedactionLogFilter بيتخطاه. الفلتر بيفضل موجود كطبقة تانية دفاعية
-  (وبينقّي أي سجل اتعمل قبل التثبيت أو بـfactory تاني).
+المضمون (ومتحقق منه باختبارات):
+- السجلات اللي بتتعمل بالطريقة العادية: logger.info/warning/error/exception،
+  من root أو من logger باسم أو متداخل، propagating أو لأ.
+- الرسالة لما تكون نص، ولو فيه وسائط بتتنسّق الأول وبعدين بتتنقّى، عشان سر
+  ممكن يتقسم بين الرسالة والوسائط ومحدش فيهم لوحده يبان كسر.
+- الوسائط النصية، ونص الاستثناء (exc_text): استثناء واحد، متسلسل، وترايس باك
+  كامل، لأن الحساب بـtraceback.format_exception.
+- السجلات اللي بتتعدّل بعد إنشائها: تغيير msg أو args بيتلقط وقت الصياغة
+  (RedactionLogRecord.getMessage)، وتغيير نص الاستثناء بيتلقط في getter/setter
+  بتاع exc_text. الحالة العملية: logging.makeLogRecord بيعمل rv.__dict__.update
+  بعد الـfactory ويرجّع المحتوى الخام، فالبصمة بتكشف ده والتنقية بتتنفذ تاني.
+- قاموس السجل نفسه، على المسارات دي بالظبط: الكتابة على مفتاح صريح
+  (record.__dict__["exc_text"] = value)، وupdate، وsetdefault، و|= على
+  القاموس (_RedactingRecordDict). دي اللي بتغطي makeLogRecord اللي بيكتب
+  القاموس بعد الـfactory، وextra فيه مفتاح exc_text. القيم النصية والـbytes
+  والـbytearray بتتنقّى وترجع بنوعها.
+- الإسناد بالسمة (record.exc_text = value) على RedactionLogRecord، وعلى سجل
+  من صنف مكتبة تانية عدّى علينا (بنعمله subclass محروس بيضيف property).
+- السجلات اللي جاية من factory تالت متثبت قبلنا.
+
+غير المضمون (كل بند هنا متحقق منه بمخرج فعلي، ومكتوب عشان ما يتحسبش ضمانة):
+- رسالة غير نصية (dict، bytes، أي كائن): مابتتنقّاش. التنقية بتشتغل على النص،
+  وشرط isinstance(message, str) في _redact_record بيستثنيها.
+- حقول extra غير exc_text: مابتتنقّاش. اللي بيتنقّى هو msg وargs وexc_text بس.
+- قراءة __dict__ لمفاتيح غير exc_text: msg وargs اللي بيتغيّروا بعد الإنشاء
+  بيتنقّوا وقت الصياغة (getMessage)، مش وقت الكتابة على القاموس، فنسخة __dict__
+  ممكن تشيل msg خام لو حد كتبه بعد الإنشاء وقرأ القاموس قبل أي تنسيق.
+- الكتابة على مستوى C في القاموس: أي مسار بيستخدم PyDict_SetItem مباشرة
+  (زي object.__setattr__ على صنف مابيعرّفش property) بيتخطى __setitem__ بتاع
+  Python. عشان كده الإسناد بالسمة على سجل مكتبة تانية بيتغطى بالصنف المحروس،
+  مش بالقاموس.
+- سجل مكتبة تانية اتعمل واتكتب عليه قبل ما يعدّي على الـfactory أو على فلتر
+  مثبت: مابنشوفهوش أصلاً، فمابيتغطاش. الاختبار
+  test_record_never_passing_through_auto_rca_is_outside_the_guard بيثبت الحد ده.
+- سجل مبني بإيد الكود (logging.LogRecord(...) ثم logger.handle): مابيعدّيش على
+  الـfactory، فمابياخدش تنقية وقت الإنشاء. الفلتر المتثبت على الـlogger بيمسكه.
+- Formatter مخصص بينادي formatException(record.exc_info) بنفسه: بيتخطى
+  exc_text، فبيطبع الترايس باك الخام.
+- LogRecordFactory تاني بيتثبت بعدنا: بياخد الخانة الوحيدة في logging ويلغي
+  التنقية وقت الإنشاء، ووقت الصياغة كمان لو رجّع logging.LogRecord عادي.
+- السجلات اللي بتتكتب قبل تنفيذ install_log_filter.
+
+تغيير في صنف السجل (لازم يتعرف قبل الترقية):
+- السجلات العادية بقت من صنف RedactionLogRecord، subclass من logging.LogRecord،
+  والسجلات اللي جاية من factory تالت بترقّى للصنف ده لو كانت logging.LogRecord
+  عادي.
+- سجلات الـsubclass الخاصة بمكتبة تانية بترقّى لـsubclass محروس بيضيف property
+  exc_text (Redacted<ClassName>). الوراثة والحقول والدوال بتاعت المكتبة بتفضل،
+  وisinstance لسه True، لكن type(record) is Vendor بقت False، والـpickle بيرجع
+  نسخة من الصنف الأصلي بالحالة المتنقّية.
+- الصنف بيغيّر getMessage وexc_text (بقى property)، فمفتاح exc_text مابقاش
+  موجود في vars(record). أي تكامل بيقارن type(record) is logging.LogRecord، أو
+  بيقرأ __dict__["exc_text"]، أو بيعتمد على صنف سجل مخصص، لازم يراجع سلوكه.
+
+الفلتر RedactionLogFilter طبقة إضافية على logger معيّن (root أو غيره)، ومش
+بديل عن الـfactory: فلتر الـroot ما بيشوفش السجلات اللي جاية من loggers بأسماء،
+لأن stdlib بينفّذ فلاتر الـlogger اللي استقبل السجل بس.
+
+مفيش monkey-patching لأي دالة في مكتبة logging: الخطّاف الوحيد هو
+logging.setLogRecordFactory الموثّق، والباقي على السجل نفسه.
 
 الاستخدام:
     from redaction import install_log_filter
     install_log_filter()          # على الـ root logger + خطّاف السجلات
 
-التكلفة: تنقية واحدة لكل سجل. مفيش شبكة، مفيش I/O، ومفيش تغيير في مستويات
-التسجيل أو في ترتيب الرسائل.
+التكلفة: تنقية واحدة لكل سجل، وكل كتابة صريحة على قاموس السجل بتعدّي على فحص
+مفتاح واحد. القياس: 20 ألف سجل، أفضل زمن من 5 تشغيلات، سجل عادي ورسالة استثناء،
+على x86_64 بـCPython 3.11. الفرق عن الإصدار اللي قبل الحد ده بين +0.3 و+1.0
+ميكروثانية لكل سجل (حوالي 3% إلى 12% حسب التشغيل والجهاز)، لأن الرقم بيتأثر
+بالحمل وبإصدار بايثون. مفيش شبكة، مفيش I/O، ومفيش تغيير في مستويات التسجيل أو
+في ترتيب الرسائل.
 -----------------------------------------------------------------------------
 """
 
@@ -43,8 +98,109 @@ _FILTER_MARKER = "_autorca_redaction_filter"
 _FACTORY_MARKER = "_autorca_redaction_factory"
 _PREVIOUS_FACTORY_ATTR = "_autorca_previous_factory"
 _RECORD_MARKER = "_autorca_redacted"
+_MESSAGE_SNAPSHOT = "_autorca_message_snapshot"
+_EXC_TEXT_CACHE = "_autorca_exc_text"
 
 _ACTIVE_REDACTOR: Redactor = default_redactor()
+
+
+def _clean_exc_text_value(value):
+    """
+    ينقّي قيمة exc_text ويحافظ على نوعها.
+
+    النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما كانوا،
+    عشان قيمة bytes خام ماتعدّيش من غير تنقية.
+    """
+    if isinstance(value, str):
+        return _ACTIVE_REDACTOR.redact_text(value)
+    if isinstance(value, bytes):
+        return _ACTIVE_REDACTOR.redact_text(value.decode("utf-8", "replace")).encode("utf-8")
+    if isinstance(value, bytearray):
+        decoded = bytes(value).decode("utf-8", "replace")
+        return bytearray(_ACTIVE_REDACTOR.redact_text(decoded).encode("utf-8"))
+    return value
+
+
+def _exc_text_get(record) -> Optional[str]:
+    """نص الاستثناء المتنقّي: من exc_info لو موجود، وإلا من القيمة المخزّنة."""
+    cached = record.__dict__.get(_EXC_TEXT_CACHE)
+    if cached is not None:
+        return cached
+    exc_info = record.__dict__.get("exc_info")
+    if exc_info:
+        formatted = "".join(traceback.format_exception(*exc_info))
+        cached = _ACTIVE_REDACTOR.redact_text(formatted)
+        record.__dict__[_EXC_TEXT_CACHE] = cached
+        return cached
+    raw = record.__dict__.get("exc_text")
+    if isinstance(raw, str):
+        cached = _ACTIVE_REDACTOR.redact_text(raw)
+        record.__dict__[_EXC_TEXT_CACHE] = cached
+        return cached
+    return None
+
+
+def _exc_text_set(record, value) -> None:
+    record.__dict__[_EXC_TEXT_CACHE] = _clean_exc_text_value(value)
+
+
+class _RedactingRecordDict(dict):
+    """
+    قاموس السجل نفسه، بينقّي exc_text لحظة الكتابة.
+
+    السبب: logging.makeLogRecord() بينشئ السجل بالـfactory (فيتنقّى) وبعدها
+    بيعمل rv.__dict__.update(d). التحديث ده بيكتب مباشرة في قاموس السجل، فلو
+    الحد ده مش موجود بيرجّع نص الترايس باك الخام لمكانه — حتى لو record.exc_text
+    (بالسمة) بيرجّع المتنقّي. أي consumer بيقرأ vars(record) أو بيعيد بناء السجل
+    من القاموس (JSON formatter، QueueHandler) كان بيشوف الخام.
+
+    الحل: الكتابة نفسها بتتنقّى، فالقاموس ما بيشيلش نص خام من الأصل. أي مفتاح
+    تاني بيعدّي زي ما هو؛ التنقية على exc_text بس، لأن msg وargs ليهم بصمتهم.
+    """
+
+    __slots__ = ()
+
+    @staticmethod
+    def _clean(key, value):
+        if key == "exc_text":
+            return _clean_exc_text_value(value)
+        return value
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, self._clean(key, value))
+
+    def update(self, *args, **kwargs):
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self[key] = default
+        return self[key]
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+
+def _guard_record_dict(record: logging.LogRecord) -> logging.LogRecord:
+    """
+    يخلّي قاموس السجل من صنف _RedactingRecordDict.
+
+    لو السجل عنده قاموس عادي، بيتعمل قاموس جديد وبيتنقل المحتوى بند بند عشان
+    أي exc_text خام موجود أصلاً يتنقّى وقت النقل. سجل بـ__slots__ بدون قاموس
+    بيتساب زي ما هو.
+    """
+    current = getattr(record, "__dict__", None)
+    if current is None or isinstance(current, _RedactingRecordDict):
+        return record
+    guarded = _RedactingRecordDict()
+    try:
+        guarded.update(current)
+        record.__dict__ = guarded
+    except (AttributeError, TypeError):
+        return record
+    return record
 
 
 def active_redactor() -> Redactor:
@@ -54,31 +210,123 @@ def active_redactor() -> Redactor:
 
 class RedactionLogRecord(logging.LogRecord):
     """
-    LogRecord عادي بالكامل، بفرق واحد: نص الاستثناء بيتحسب متنقّي.
+    LogRecord عادي بالكامل، بفرقين: الرسالة ونص الاستثناء بيتأكدوا متنقّيين
+    لحظة الصياغة كمان، مش لحظة الإنشاء بس.
 
     Formatter بيسأل عن record.exc_text، ولو لقاه موجود بيستخدمه زي ما هو،
     فبنحسبه إحنا من exc_info ونخزّنه متنقّي. أي استثناء متسلسل أو نص طويل
     بيتغطى تلقائيًا لأن traceback.format_exception بيرجّع السلسلة كاملة.
+
+    getMessage بيتحقق إن msg وargs هما نفس اللي اتنقّوا وقت الإنشاء (البصمة
+    _MESSAGE_SNAPSHOT). لو اتغيّروا — زي logging.makeLogRecord اللي بيعمل
+    __dict__.update بعد الـfactory — بيتنقّوا تاني قبل ما الفورماتير يشوفهم.
+    التغطية دي على msg وargs وexc_text، وعلى كتابات القاموس الصريحة والإسناد
+    بالسمة على exc_text؛ قراءة __dict__ لمفاتيح تانية مش مغطاة.
     """
 
     __slots__ = ()
 
-    @property
-    def exc_text(self) -> Optional[str]:
-        cached = self.__dict__.get("_autorca_exc_text")
-        if cached is not None:
-            return cached
-        exc_info = self.__dict__.get("exc_info")
-        if not exc_info:
-            return None
-        formatted = "".join(traceback.format_exception(*exc_info))
-        cached = _ACTIVE_REDACTOR.redact_text(formatted)
-        self.__dict__["_autorca_exc_text"] = cached
-        return cached
+    def __init__(self, *args, **kwargs) -> None:
+        # قاموس السجل من البداية، عشان السجلات العادية ماتدفعش تكلفة نسخ القاموس
+        self.__dict__ = _RedactingRecordDict()
+        super().__init__(*args, **kwargs)
 
-    @exc_text.setter
-    def exc_text(self, value: Optional[str]) -> None:
-        self.__dict__["_autorca_exc_text"] = value
+    def getMessage(self) -> str:
+        if self.__dict__.get(_MESSAGE_SNAPSHOT) != (
+            self.__dict__.get("msg"),
+            self.__dict__.get("args"),
+        ):
+            _redact_record(self, _ACTIVE_REDACTOR)
+        return logging.LogRecord.getMessage(self)
+
+    exc_text = property(_exc_text_get, _exc_text_set)
+
+
+_GUARDED_RECORD_CLASSES: dict = {}
+
+
+def _rebuild_guarded_record(base, state):
+    """إعادة بناء سجل مكتبة تانية عند فك الـpickle، بدون الصنف المحروس."""
+    record = base.__new__(base)
+    record.__dict__.update(state)
+    return record
+
+
+def _guarded_record_class(base: type) -> type:
+    """
+    صنف فرعي محروس لسجل مكتبة تانية.
+
+    السبب: الإسناد بالسمة (record.exc_text = ...) على صنف مابيعرّفش property
+    بيكتب في قاموس السجل على مستوى C (PyDict_SetItem)، وده بيتخطى __setitem__
+    بتاع _RedactingRecordDict. الحل الوحيد اللي بيمسك الإسناد بالسمة هو data
+    descriptor على الصنف، فبنعمل subclass بيضيف property exc_text.
+
+    الصنف الأصلي بيفضل في سلسلة الوراثة، فـisinstance(record, Vendor) لسه True،
+    وكل الدوال والحقول بتاعته زي ما هي. اللي بيتغيّر: type(record) is Vendor
+    بقت False، والـpickle بيرجع نسخة من الصنف الأصلي (__reduce__ تحت) عشان
+    تفضل قابلة للنقل بين العمليات.
+    """
+    cls = _GUARDED_RECORD_CLASSES.get(base)
+    if cls is not None:
+        return cls
+    name = "Redacted" + base.__name__
+    try:
+        cls = type(
+            name,
+            (base,),
+            {
+                "exc_text": property(_exc_text_get, _exc_text_set),
+                "__slots__": (),
+                "__reduce__": lambda self: (_rebuild_guarded_record, (base, dict(self.__dict__))),
+            },
+        )
+    except TypeError:
+        return base
+    cls.__module__ = __name__
+    cls.__qualname__ = name
+    _GUARDED_RECORD_CLASSES[base] = cls
+    return cls
+
+
+def _promote_record(record: logging.LogRecord) -> logging.LogRecord:
+    """
+    يرقّي logging.LogRecord عادي لـ RedactionLogRecord.
+
+    الحالة: مكتبة تانية حطّت factory بيرجّع LogRecord عادي قبل تثبيتنا، فالسجل
+    بيخرج من غير أي تنقية وقت الصياغة. الترقية بتحافظ على كل الحقول والسلوك
+    (نفس الـbase class) وبتضيف الحد التاني بس. أي subclass خاص بمكتبة تانية
+    بنسيبه زي ما هو — مش من حقنا نغيّر صنفه.
+    """
+    if type(record) is logging.LogRecord:
+        try:
+            record.__class__ = RedactionLogRecord
+        except TypeError:
+            return record
+        return record
+    if isinstance(record, RedactionLogRecord):
+        return record
+    guarded = _guarded_record_class(type(record))
+    if guarded is not type(record):
+        try:
+            record.__class__ = guarded
+        except TypeError:
+            return record
+    return record
+
+
+def _redact_exc_text(record: logging.LogRecord, redactor: Redactor) -> None:
+    """ينقّي نص الاستثناء فورًا على السجل (للسجلات اللي مش من صنفنا)."""
+    if isinstance(record, RedactionLogRecord):
+        return  # الصنف بيتولى الموضوع وقت الصياغة
+    exc_info = record.__dict__.get("exc_info")
+    if exc_info:
+        if not record.exc_text:
+            formatted = "".join(traceback.format_exception(*exc_info))
+            record.exc_text = redactor.redact_text(formatted)
+        return
+    raw = record.__dict__.get("exc_text")
+    if isinstance(raw, str):
+        record.exc_text = redactor.redact_text(raw)
 
 
 def _redact_record(record: logging.LogRecord, redactor: Redactor) -> logging.LogRecord:
@@ -88,19 +336,22 @@ def _redact_record(record: logging.LogRecord, redactor: Redactor) -> logging.Log
     الرسالة بتتنسّق الأول لو فيه وسائط، لأن سر زي Bearer <token> ممكن يتقسم
     بين الرسالة والوسائط ومحدش فيهم لوحده يبان كسر.
     """
-    message = record.msg
+    record = _promote_record(record)
+    record = _guard_record_dict(record)
+    message = record.__dict__.get("msg")
+    args: Any = record.__dict__.get("args")
     if isinstance(message, str):
-        if record.args:
+        if args:
             try:
-                formatted = record.getMessage()
+                # getMessage القياسي بالظبط: التنسيق هنا مش تنقية
+                formatted = logging.LogRecord.getMessage(record)
             except (TypeError, ValueError):
                 formatted = message
             record.msg = redactor.redact_text(formatted)
             record.args = ()
         else:
             record.msg = redactor.redact_text(message)
-    elif record.args:
-        args: Any = record.args
+    elif args:
         if isinstance(args, dict):
             record.args = {
                 key: (redactor.redact_text(value) if isinstance(value, str) else value)
@@ -113,6 +364,8 @@ def _redact_record(record: logging.LogRecord, redactor: Redactor) -> logging.Log
             )
         elif isinstance(args, str):
             record.args = redactor.redact_text(args)
+    _redact_exc_text(record, redactor)
+    record.__dict__[_MESSAGE_SNAPSHOT] = (record.msg, record.args)
     setattr(record, _RECORD_MARKER, True)
     return record
 
@@ -180,9 +433,6 @@ class RedactionLogFilter(logging.Filter):
         if getattr(record, _RECORD_MARKER, False):
             return True
         _redact_record(record, self._redactor)
-        if record.exc_info and not record.exc_text:
-            formatted = "".join(traceback.format_exception(*record.exc_info))
-            record.exc_text = self._redactor.redact_text(formatted)
         return True
 
 
