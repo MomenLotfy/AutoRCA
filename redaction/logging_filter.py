@@ -33,9 +33,15 @@ redaction/logging_filter.py
 - السجلات اللي جاية من factory تالت متثبت قبلنا.
 
 غير المضمون (كل بند هنا متحقق منه بمخرج فعلي، ومكتوب عشان ما يتحسبش ضمانة):
-- رسالة غير نصية (dict، bytes، أي كائن): مابتتنقّاش. التنقية بتشتغل على النص،
-  وشرط isinstance(message, str) في _redact_record بيستثنيها.
-- حقول extra غير exc_text: مابتتنقّاش. اللي بيتنقّى هو msg وargs وexc_text بس.
+- رسالة غير نصية: dict وlist وtuple وset وbytes وbytearray بتتنقّى بنفس النوع
+  (dict يفضل dict، bytes يفضل bytes)، والنص المنسّق النهائي بيتنقّى كمان في
+  getMessage كخط دفاع أخير. أي كائن تاني (صنف مخصص، Decimal، كائن ORM) بيتساب
+  زي ما هو في القاموس، واللي بيتنقّى هو نصه المنسّق في getMessage. القواعد على
+  عمق 3 مستويات جوه الحاويات المدمجة؛ أعمق من كده بيتساب.
+- حقول extra: أي مفتاح مش من حقول LogRecord القياسية بيتنقّى وقت الكتابة على
+  القاموس، بنفس نوعه (str/bytes/bytearray/dict/list/tuple/set). القيمة اللي
+  نوعها كائن مخصص بتتساب زي ما هي في القاموس، ففورماتير بيقرأها بـ%(key)s
+  بيطبع str(الكائن) زي ما هو.
 - قراءة __dict__ لمفاتيح غير exc_text: msg وargs اللي بيتغيّروا بعد الإنشاء
   بيتنقّوا وقت الصياغة (getMessage)، مش وقت الكتابة على القاموس، فنسخة __dict__
   ممكن تشيل msg خام لو حد كتبه بعد الإنشاء وقرأ القاموس قبل أي تنسيق.
@@ -104,12 +110,20 @@ _EXC_TEXT_CACHE = "_autorca_exc_text"
 _ACTIVE_REDACTOR: Redactor = default_redactor()
 
 
-def _clean_exc_text_value(value):
-    """
-    ينقّي قيمة exc_text ويحافظ على نوعها.
+_MAX_CLEAN_DEPTH = 3
 
-    النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما كانوا،
-    عشان قيمة bytes خام ماتعدّيش من غير تنقية.
+
+def _clean_value(value, depth: int = 0):
+    """
+    ينقّي قيمة ويحافظ على نوعها.
+
+    النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما
+    كانوا، عشان قيمة bytes خام ماتعدّيش من غير تنقية. الحاويات المدمجة
+    (dict/list/tuple/set/frozenset) بتتبني من جديد بنفس النوع بعد تنقية
+    المفاتيح والقيم. أي نوع تاني بيرجع زي ما هو — مفيش تحويل نوع صامت.
+
+    العمق محدود بـ _MAX_CLEAN_DEPTH: القيم الأعمق بتتساب زي ما هي، والحد ده
+    موثّق في الـdocstring فوق بدل ما يتحسب ضمانة.
     """
     if isinstance(value, str):
         return _ACTIVE_REDACTOR.redact_text(value)
@@ -118,7 +132,28 @@ def _clean_exc_text_value(value):
     if isinstance(value, bytearray):
         decoded = bytes(value).decode("utf-8", "replace")
         return bytearray(_ACTIVE_REDACTOR.redact_text(decoded).encode("utf-8"))
+    if depth >= _MAX_CLEAN_DEPTH:
+        return value
+    if type(value) is dict:
+        return {
+            _clean_value(key, depth + 1): _clean_value(item, depth + 1)
+            for key, item in value.items()
+        }
+    if type(value) in (list, tuple, set, frozenset):
+        cleaned = [_clean_value(item, depth + 1) for item in value]
+        if type(value) is list:
+            return cleaned
+        if type(value) is tuple:
+            return tuple(cleaned)
+        if type(value) is set:
+            return set(cleaned)
+        return frozenset(cleaned)
     return value
+
+
+def _clean_exc_text_value(value):
+    """ينقّي قيمة exc_text ويحافظ على نوعها (بند قديم، بقى بيستخدم _clean_value)."""
+    return _clean_value(value)
 
 
 def _exc_text_get(record) -> Optional[str]:
@@ -144,6 +179,23 @@ def _exc_text_set(record, value) -> None:
     record.__dict__[_EXC_TEXT_CACHE] = _clean_exc_text_value(value)
 
 
+def _standard_record_keys() -> frozenset:
+    """
+    حقول LogRecord القياسية + الحقول اللي الفورماتير بيحطها بنفسه.
+
+    أي مفتاح برّه المجموعة دي جاء من extra، فبيتنقّى وقت الكتابة. المجموعة
+    بتتحسب من صنف logging نفسه بدل ما تتكتب بالإيد، عشان إصدارات بايثون
+    الجديدة (taskName مثلًا) تفضل مغطاة.
+    """
+    probe = logging.LogRecord("", 0, "", 0, "", (), None)
+    keys = set(probe.__dict__)
+    keys.update({"message", "asctime", "taskName"})
+    return frozenset(keys)
+
+
+_STANDARD_RECORD_KEYS = _standard_record_keys()
+
+
 class _RedactingRecordDict(dict):
     """
     قاموس السجل نفسه، بينقّي exc_text لحظة الكتابة.
@@ -164,7 +216,11 @@ class _RedactingRecordDict(dict):
     def _clean(key, value):
         if key == "exc_text":
             return _clean_exc_text_value(value)
-        return value
+        if key in _STANDARD_RECORD_KEYS or key.startswith("_autorca_"):
+            return value
+        # أي مفتاح تاني جاء من extra (أو كتابة صريحة على القاموس)، وقيمته
+        # ممكن تكون سر. التنقية بتحافظ على النوع.
+        return _clean_value(value)
 
     def __setitem__(self, key, value):
         super().__setitem__(key, self._clean(key, value))
@@ -237,7 +293,13 @@ class RedactionLogRecord(logging.LogRecord):
             self.__dict__.get("args"),
         ):
             _redact_record(self, _ACTIVE_REDACTOR)
-        return logging.LogRecord.getMessage(self)
+        rendered = logging.LogRecord.getMessage(self)
+        if isinstance(self.__dict__.get("msg"), str) and not self.__dict__.get("args"):
+            # الرسالة النصية اتنقّت وقت الإنشاء ووسائطها اتفكّت فيها.
+            return rendered
+        # رسالة غير نصية أو وسائط لسه موجودة: النص المنسّق بيتنقّى كخط دفاع
+        # أخير، وده بيغطي الكائنات المخصصة اللي القاموس بيسيبها بنوعها.
+        return _ACTIVE_REDACTOR.redact_text(rendered)
 
     exc_text = property(_exc_text_get, _exc_text_set)
 
@@ -351,19 +413,21 @@ def _redact_record(record: logging.LogRecord, redactor: Redactor) -> logging.Log
             record.args = ()
         else:
             record.msg = redactor.redact_text(message)
-    elif args:
-        if isinstance(args, dict):
-            record.args = {
-                key: (redactor.redact_text(value) if isinstance(value, str) else value)
-                for key, value in args.items()
-            }
-        elif isinstance(args, tuple):
-            record.args = tuple(
-                redactor.redact_text(value) if isinstance(value, str) else value
-                for value in args
-            )
-        elif isinstance(args, str):
-            record.args = redactor.redact_text(args)
+    else:
+        # رسالة غير نصية (dict/bytes/bytearray/حاوية): بتتنقّى بنفس نوعها،
+        # فالفورماتير بيشوف نفس النوع اللي الكاتب بعته.
+        cleaned_message = _clean_value(message)
+        if cleaned_message is not message:
+            record.msg = cleaned_message
+        if args:
+            if isinstance(args, dict):
+                record.args = {
+                    key: _clean_value(value) for key, value in args.items()
+                }
+            elif isinstance(args, tuple):
+                record.args = tuple(_clean_value(value) for value in args)
+            elif isinstance(args, str):
+                record.args = redactor.redact_text(args)
     _redact_exc_text(record, redactor)
     record.__dict__[_MESSAGE_SNAPSHOT] = (record.msg, record.args)
     setattr(record, _RECORD_MARKER, True)
