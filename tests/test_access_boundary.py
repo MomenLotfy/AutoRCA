@@ -62,18 +62,36 @@ def _is_allowed(relative: str) -> bool:
 
 # وحدات وأسماء بتفتح/تقرأ ملفات أو تشغّل عمليات.
 _MODULE_CALLS = {
-    "os": {"open", "read", "readv", "pread", "sendfile", "scandir", "listdir", "walk", "stat", "lstat"},
+    "os": {
+        "open", "read", "readv", "pread", "sendfile", "scandir", "listdir", "walk",
+        "stat", "lstat", "popen", "readlink", "fdopen", "system",
+    },
     "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
     "io": {"open"},
     "codecs": {"open"},
-    "subprocess": {"run", "Popen", "check_output", "call", "check_call"},
+    "subprocess": {
+        "run", "Popen", "check_output", "call", "check_call",
+        "getoutput", "getstatusoutput",
+    },
+    "glob": {"glob", "iglob"},
+    "fileinput": {"input", "FileInput"},
+    "mmap": {"mmap"},
 }
 _IMPORT_FROM = {
-    "os": {"open", "read", "scandir", "listdir", "walk", "stat", "lstat"},
+    "os": {"open", "read", "scandir", "listdir", "walk", "stat", "lstat", "popen", "readlink"},
     "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
     "io": {"open"},
     "codecs": {"open"},
-    "subprocess": {"run", "Popen", "check_output", "call", "check_call"},
+    "subprocess": {"run", "Popen", "check_output", "call", "check_call", "getoutput"},
+    "glob": {"glob", "iglob"},
+    "fileinput": {"input", "FileInput"},
+    "mmap": {"mmap"},
+}
+
+# دوال على أي كائن (Path وغيره) بتقرأ أو تفتح أو تعدّد.
+_ANY_RECEIVER_ATTRS = {
+    "read_text", "read_bytes", "write_text", "write_bytes",
+    "iterdir", "glob", "rglob", "open", "readlink",
 }
 _BARE_NAMES = {"open"}
 
@@ -92,17 +110,12 @@ def _file_operations(tree: ast.AST) -> list[tuple[str, int]]:
         func = node.func
         if isinstance(func, ast.Name) and func.id in _BARE_NAMES:
             found.append((func.id, node.lineno))
-        elif isinstance(func, ast.Attribute) and func.attr in {"read_text", "read_bytes"}:
-            found.append((f"path.{func.attr}", node.lineno))
         elif isinstance(func, ast.Attribute):
             receiver = func.value
-            if isinstance(receiver, ast.Name):
-                if func.attr in _MODULE_CALLS.get(receiver.id, set()):
-                    found.append((f"{receiver.id}.{func.attr}", node.lineno))
-                elif func.attr == "open":
-                    found.append(("path.open", node.lineno))
-            elif func.attr == "open":
-                found.append(("path.open", node.lineno))
+            if isinstance(receiver, ast.Name) and func.attr in _MODULE_CALLS.get(receiver.id, set()):
+                found.append((f"{receiver.id}.{func.attr}", node.lineno))
+            elif func.attr in _ANY_RECEIVER_ATTRS:
+                found.append((f"obj.{func.attr}", node.lineno))
     return found
 
 
@@ -171,8 +184,12 @@ def test_the_boundary_checker_catches_the_evasions_that_slipped_past_before():
 
     source = textwrap.dedent(
         """
-        import shutil
+        import fileinput
+        import glob
+        import mmap
         import os
+        import shutil
+        from pathlib import Path
         from subprocess import run
 
         def sneaky(path, target):
@@ -182,6 +199,12 @@ def test_the_boundary_checker_catches_the_evasions_that_slipped_past_before():
             run(["ls"])
             with open(path) as handle:
                 return handle.read()
+            os.popen("cat /etc/passwd")
+            glob.glob("/etc/*")
+            Path("/etc").iterdir()
+            mmap.mmap(0, 1)
+            fileinput.input([path])
+            os.readlink("/proc/self/exe")
         """
     )
     found = {kind for kind, _line in _file_operations(ast.parse(source))}
@@ -189,3 +212,9 @@ def test_the_boundary_checker_catches_the_evasions_that_slipped_past_before():
     assert "shutil.copyfile" in found
     assert "os.scandir" in found
     assert "open" in found
+    assert "os.popen" in found
+    assert "glob.glob" in found
+    assert "obj.iterdir" in found
+    assert "mmap.mmap" in found
+    assert "fileinput.input" in found
+    assert "os.readlink" in found
