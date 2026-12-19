@@ -271,6 +271,7 @@ def test_cli_still_analyzes_a_valid_commit(real_git_repo, tmp_path, capsys):
     args = parser.parse_args([
         "analyze",
         "--repo", str(real_git_repo),
+        "--allow-root", str(tmp_path),
         "--environment", "production",
         "--commit", sha,
         "--traceback", str(traceback_file),

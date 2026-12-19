@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import os
 import subprocess
 import threading
 import urllib.error
@@ -29,6 +30,7 @@ from typing import Any, Dict
 import pytest
 
 import llm.openai_client as openai_client_module
+from access import AccessPolicy
 from collectors.file_collector import FileCollector
 from collectors.git_collector import GitCollector
 from llm.prompts import build_messages
@@ -136,13 +138,23 @@ def incident(tmp_path):
     return {"repo": repo, "traceback": traceback_file, "ci_log": ci_log}
 
 
+def _read(path: Path) -> str:
+    """بيقرأ ملف عبر طبقة الوصول — نفس المسار اللي بيستخدمه الإنتاج (5C)."""
+    with AccessPolicy.from_roots([str(path.parent)], max_bytes=8 * 1024 * 1024) as policy:
+        authorized = policy.open_text(str(path))
+        try:
+            return FileCollector.collect(authorized)
+        finally:
+            os.close(authorized.fd)
+
+
 @pytest.fixture()
 def sources(incident):
     """المصادر الحقيقية كما يجمعها النظام فعليًا (git diff + ملفات)."""
     return {
         "git_diff": GitCollector(str(incident["repo"])).collect_diff(),
-        "traceback": FileCollector.collect(str(incident["traceback"])),
-        "ci_log": FileCollector.collect(str(incident["ci_log"])),
+        "traceback": _read(incident["traceback"]),
+        "ci_log": _read(incident["ci_log"]),
     }
 
 
@@ -561,7 +573,7 @@ def test_long_private_key_does_not_reach_any_output(tmp_path, pipeline, web_serv
 
     sources = {
         "git_diff": GitCollector(str(repo)).collect_diff(),
-        "traceback": FileCollector.collect(str(traceback_file)),
+        "traceback": _read(traceback_file),
     }
     assert key_body.splitlines()[0] in sources["traceback"], "الاختبار مش بيثبت حاجة"
 

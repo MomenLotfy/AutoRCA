@@ -10,11 +10,13 @@ GitCollector/FileCollector/CLI عليه فعليًا — بدون أي بيان�
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from access import AccessDenied, AccessPolicy
 from collectors.file_collector import FileCollector, FileCollectorError
 from collectors.git_collector import GitCollector, GitCollectorError
 from cli.main import build_arg_parser, run_analyze
@@ -83,23 +85,41 @@ def test_git_collector_resolve_commit_and_branch(real_git_repo):
     assert branch  # اسم فرع حقيقي (master أو main حسب إعداد git المحلي)
 
 
+def _authorized(tmp_path, path):
+    """بيفتح ملف عبر طبقة الوصول ويرجّع (policy, authorized) للتنظيف."""
+    policy = AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024 * 1024)
+    return policy, policy.open_text(str(path))
+
+
 def test_file_collector_reads_real_file(tmp_path):
     f = tmp_path / "traceback.txt"
     f.write_text("KeyError: 'PORT'\n", encoding="utf-8")
-    content = FileCollector.collect(str(f))
+    policy, authorized = _authorized(tmp_path, f)
+    try:
+        content = FileCollector.collect(authorized)
+    finally:
+        os.close(authorized.fd)
+        policy._close()
     assert "KeyError" in content
 
 
 def test_file_collector_rejects_missing_file(tmp_path):
-    with pytest.raises(FileCollectorError, match="غير موجود"):
-        FileCollector.collect(str(tmp_path / "nope.txt"))
+    # الملف الغائب بيترفض في طبقة الوصول، مش في الـcollector: رسالة موحدة.
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(AccessDenied):
+            policy.open_text(str(tmp_path / "nope.txt"))
 
 
 def test_file_collector_rejects_empty_file(tmp_path):
     f = tmp_path / "empty.txt"
     f.write_text("", encoding="utf-8")
-    with pytest.raises(FileCollectorError, match="فاضي"):
-        FileCollector.collect(str(f))
+    policy, authorized = _authorized(tmp_path, f)
+    try:
+        with pytest.raises(FileCollectorError):
+            FileCollector.collect(authorized)
+    finally:
+        os.close(authorized.fd)
+        policy._close()
 
 
 # =============================================================================
@@ -115,6 +135,7 @@ def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
     args = parser.parse_args([
         "analyze",
         "--repo", str(real_git_repo),
+        "--allow-root", str(tmp_path),
         "--environment", "production",
         "--traceback", str(traceback_file),
     ])
@@ -155,6 +176,7 @@ def test_cli_analyze_reports_no_root_cause_for_unrelated_traceback(real_git_repo
     args = parser.parse_args([
         "analyze",
         "--repo", str(real_git_repo),
+        "--allow-root", str(tmp_path),
         "--environment", "production",
         "--traceback", str(traceback_file),
         "--no-diff",

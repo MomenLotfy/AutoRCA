@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from access import AccessPolicy
 from collectors.file_collector import FileCollector
 from collectors.git_collector import GitCollector
 from llm import LLMAnalysisService, OpenAICompatibleLLMClient
@@ -199,9 +200,20 @@ def analyze_artifacts(
     *,
     use_llm: bool,
 ) -> dict:
-    git = GitCollector(str(artifacts.repository))
-    diff = git.collect_diff(commit=artifacts.commit_sha)
-    source = FileCollector.collect(str(artifacts.source_file))
+    # 5C: القراءة من طبقة الوصول. الجذور هنا هي مجلدات السيناريو نفسها —
+    # سيناريوهات اختبار بتعمل المستودع وملف الخرج بنفسها تحت root واحد.
+    roots = sorted({
+        str(Path(artifacts.repository).parent),
+        str(Path(artifacts.source_file).parent),
+    })
+    with AccessPolicy.from_roots(roots, max_bytes=8 * 1024 * 1024) as policy:
+        git = GitCollector(str(artifacts.repository))
+        diff = git.collect_diff(commit=artifacts.commit_sha)
+        authorized = policy.open_text(str(artifacts.source_file))
+        try:
+            source = FileCollector.collect(authorized)
+        finally:
+            os.close(authorized.fd)
     _log_stage(
         artifacts.name,
         "REAL APPLICATION FAILURE",
