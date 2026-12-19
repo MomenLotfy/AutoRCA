@@ -10,7 +10,7 @@
 - الواجهة العامة خمس دوال فقط: `from_roots`، `roots`، `root_for`، `open_text`،
   `open_dir`. لا توجد `contains()` ولا `open_text_in()`.
 - `open_text` ترجع `AuthorizedFile` فيه `fd` مفتوح و`stat` مقروء من نفس الـfd
-  والمحتوى مقروءًا من نفس الـfd. `open_dir` ترجع `AuthorizedDir` (للـrepo فقط).
+  والمحتوى مقروءًا من نفس الـfd. `open_dir` ترجع `AuthorizedDir` (تُستخدم للمستودع؛ مفيش قيد نوعي جوّه الدالة).
 - الكائنان لا يمكن بناؤهما خارج الوحدة بالطريقة العادية (علامة داخلية).
   **هذا حاجز ضد الاستخدام بالغلط، لا حد أمني**: من يملك صلاحية الكتابة في
   المستودع يستطيع استيراد `_ISSUER_TOKEN` من `access.types` وبناء الكائن
@@ -22,7 +22,8 @@
   والقراءة والتشغيل المعروفة خارج قائمة مسموحة صريحة: `open`, `io.open`,
   `codecs.open`, أي `X.open`, `Path.read_text/read_bytes/iterdir/glob/rglob`,
   `os.open/read/scandir/listdir/walk/stat/lstat/popen/readlink/fdopen/system`,
-  `shutil.*`, `glob.glob`, `fileinput.input`, `mmap.mmap`, `subprocess.*`،
+  `shutil.copyfile/copy/copy2/copyfileobj/copytree/move/rmtree`, `glob.glob/iglob`,
+  `fileinput.input/FileInput`, `mmap.mmap`, `subprocess.run/Popen/check_output/call/check_call/getoutput/getstatusoutput`،
   و`from <module> import <name>` للأسماء دي. الاختبار بيفحص الفاحص نفسه على
   الأشكال المعروفة، ويثبت أن `engine/`, `extractors/`, `evidence/`, `rules/`,
   `pipeline.py` لا تعرف `access`.
