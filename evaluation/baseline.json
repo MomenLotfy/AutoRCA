@@ -313,14 +313,7 @@
       "expected_root_cause_label": "missing_environment_variable",
       "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
       "incident_id": "INC-FT001-01",
-      "key_evidence_missing": [
-        {
-          "file": "/srv/app/main.py",
-          "kind": "key_error",
-          "line": 18,
-          "source": "traceback"
-        }
-      ],
+      "key_evidence_missing": [],
       "selected_evidence": [
         {
           "classification_rule_id": "CR001",

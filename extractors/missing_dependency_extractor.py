@@ -16,6 +16,14 @@ _NODE_MODULE_NOT_FOUND_PATTERN = re.compile(
     r"Cannot find module\s+['\"](?P<module>[^'\"]+)['\"]"
 )
 
+_TRACEBACK_HEADER = "Traceback (most recent call last)"
+
+# نفس القاعدة المطبقة في missing_env_extractor: إطارات المكتبات مش مكان
+# الخطأ في كود المستخدم.
+_LIBRARY_FRAME_PATTERN = re.compile(
+    r"(site-packages|dist-packages|/lib/python|/lib64/python|<frozen|<string)"
+)
+
 _TRACEBACK_FRAME_PATTERN = re.compile(
     r'File\s+"(?P<file>[^"]+)",\s+line\s+(?P<line>\d+)'
 )
@@ -88,8 +96,22 @@ class MissingDependencyTracebackExtractor(BaseExtractor):
         preceding_text = raw_content[:match_start_index]
         frames = list(_TRACEBACK_FRAME_PATTERN.finditer(preceding_text))
         if frames:
-            last_frame = frames[-1]
-            return last_frame.group("file"), int(last_frame.group("line"))
+            block_start = preceding_text.rfind(_TRACEBACK_HEADER)
+            scoped_text = (
+                preceding_text[block_start:] if block_start != -1 else preceding_text
+            )
+            scoped_frames = list(_TRACEBACK_FRAME_PATTERN.finditer(scoped_text))
+            if not scoped_frames:
+                scoped_frames = frames
+            application_frames = [
+                frame
+                for frame in scoped_frames
+                if not _LIBRARY_FRAME_PATTERN.search(frame.group("file"))
+            ]
+            chosen_frame = (
+                application_frames[-1] if application_frames else scoped_frames[-1]
+            )
+            return chosen_frame.group("file"), int(chosen_frame.group("line"))
 
         following_text = raw_content[match_start_index:]
         require_stack_match = _NODE_REQUIRE_STACK_FILE_PATTERN.search(following_text)
