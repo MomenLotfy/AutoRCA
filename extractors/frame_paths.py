@@ -25,12 +25,14 @@ _INTERNAL_FRAME_PREFIXES = ("<frozen", "<string", "<stdin", "<console", "<ipytho
 # مجلدات تثبيت الحزم الخارجية (pip / virtualenv / distro packaging).
 _DISTRIBUTION_COMPONENTS = frozenset({"site-packages", "dist-packages"})
 
-# مجلد stdlib على POSIX وداخل الـvenv: lib/python3.11، lib64/python3، lib/python.
+# مجلد stdlib على POSIX وداخل الـvenv: lib/python3.11، lib64/python3، lib/python،
+# وبايثون 3.13 الـfree-threaded: lib/python3.13t.
 _STDLIB_PARENT_COMPONENTS = frozenset({"lib", "lib64"})
-_STDLIB_PYTHON_COMPONENT = re.compile(r"^python(\d+(\.\d+)?)?$")
+_STDLIB_PYTHON_COMPONENT = re.compile(r"^python(\d+(\.\d+)?)?t?$")
 
-# تثبيت بايثون على ويندوز: C:\Python311\Lib\os.py (لازم يتبعه مكوّن Lib).
-_WINDOWS_INSTALL_COMPONENT = re.compile(r"^[Pp]ython\d+(\.\d+)?$")
+# تثبيت بايثون على ويندوز: C:\Python311\Lib\os.py، وC:\Python313t\Lib\os.py
+# (لازم يتبعه مكوّن Lib).
+_WINDOWS_INSTALL_COMPONENT = re.compile(r"^[Pp]ython\d+(\.\d+)?t?$")
 _WINDOWS_LIB_COMPONENT = "lib"
 
 # macOS framework: .../Python.framework/Versions/3.11/lib/python3.11/os.py
