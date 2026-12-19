@@ -34,14 +34,18 @@ redaction/logging_filter.py
 
 غير المضمون (كل بند هنا متحقق منه بمخرج فعلي، ومكتوب عشان ما يتحسبش ضمانة):
 - رسالة غير نصية: dict وlist وtuple وset وbytes وbytearray بتتنقّى بنفس النوع
-  (dict يفضل dict، bytes يفضل bytes)، والنص المنسّق النهائي بيتنقّى كمان في
-  getMessage كخط دفاع أخير. أي كائن تاني (صنف مخصص، Decimal، كائن ORM) بيتساب
-  زي ما هو في القاموس، واللي بيتنقّى هو نصه المنسّق في getMessage. القواعد على
-  عمق 3 مستويات جوه الحاويات المدمجة؛ أعمق من كده بيتساب.
+  (dict يفضل dict، bytes يفضل bytes)، والحاويات المتداخلة لأي عمق بتتنقّى،
+  وsubclasses زي OrderedDict بترجع بنوعها، والنص المنسّق النهائي بيتنقّى كمان
+  في getMessage كخط دفاع أخير. أي كائن تاني (صنف مخصص، Decimal، كائن ORM)
+  بيتساب زي ما هو في القاموس، واللي بيتنقّى هو نصه المنسّق في getMessage.
 - حقول extra: أي مفتاح مش من حقول LogRecord القياسية بيتنقّى وقت الكتابة على
-  القاموس، بنفس نوعه (str/bytes/bytearray/dict/list/tuple/set). القيمة اللي
-  نوعها كائن مخصص بتتساب زي ما هي في القاموس، ففورماتير بيقرأها بـ%(key)s
-  بيطبع str(الكائن) زي ما هو.
+  القاموس، بنفس نوعه (str/bytes/bytearray/dict/list/tuple/set وsubclasses).
+  القيمة اللي نوعها كائن مخصص بتتساب زي ما هي في القاموس، ففورماتير بيقرأها
+  بـ%(key)s بيطبع str(الكائن) زي ما هو.
+- مجموعة الحقول القياسية اللي بتتخطى التنقية = الحقول اللي logging نفسه
+  بيرفضها لو جت في extra على الإصدار الشغّال (probe من LogRecord) + message
+  وasctime. الخاصية دي متحقَّق منها باختبار، مش مفترضة: أي مفتاح فيها بيطلع
+  KeyError من makeRecord.
 - قراءة __dict__ لمفاتيح غير exc_text: msg وargs اللي بيتغيّروا بعد الإنشاء
   بيتنقّوا وقت الصياغة (getMessage)، مش وقت الكتابة على القاموس، فنسخة __dict__
   ممكن تشيل msg خام لو حد كتبه بعد الإنشاء وقرأ القاموس قبل أي تنسيق.
@@ -110,20 +114,21 @@ _EXC_TEXT_CACHE = "_autorca_exc_text"
 _ACTIVE_REDACTOR: Redactor = default_redactor()
 
 
-_MAX_CLEAN_DEPTH = 3
-
-
-def _clean_value(value, depth: int = 0):
+def _clean_value(value, seen: Optional[set] = None):
     """
     ينقّي قيمة ويحافظ على نوعها.
 
     النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما
-    كانوا، عشان قيمة bytes خام ماتعدّيش من غير تنقية. الحاويات المدمجة
-    (dict/list/tuple/set/frozenset) بتتبني من جديد بنفس النوع بعد تنقية
-    المفاتيح والقيم. أي نوع تاني بيرجع زي ما هو — مفيش تحويل نوع صامت.
+    كانوا، عشان قيمة bytes خام ماتعدّيش من غير تنقية.
 
-    العمق محدود بـ _MAX_CLEAN_DEPTH: القيم الأعمق بتتساب زي ما هي، والحد ده
-    موثّق في الـdocstring فوق بدل ما يتحسب ضمانة.
+    الحاويات (dict/list/tuple/set/frozenset) وsubclasses بتاعتها زي
+    OrderedDict بتتبني من جديد بنفس النوع بعد تنقية المفاتيح والقيم. مفيش حد
+    للعمق: الحاويات المتداخلة لأي مستوى بتتنقّى، والحماية من المراجع الدائرية
+    (حاوية جواها نفسها) بـseen على مستوى الهوية، فمفيش recursion لا نهائي.
+    لو إعادة بناء subclass فشلت، بترجع حاوية مدمجة متنقّية (dict/list) بدل
+    القيمة الخام، عشان السر مايفضلش في المخرج.
+
+    أي نوع تاني (كائن مخصص) بيرجع زي ما هو — مفيش تحويل نوع صامت.
     """
     if isinstance(value, str):
         return _ACTIVE_REDACTOR.redact_text(value)
@@ -132,22 +137,56 @@ def _clean_value(value, depth: int = 0):
     if isinstance(value, bytearray):
         decoded = bytes(value).decode("utf-8", "replace")
         return bytearray(_ACTIVE_REDACTOR.redact_text(decoded).encode("utf-8"))
-    if depth >= _MAX_CLEAN_DEPTH:
-        return value
-    if type(value) is dict:
-        return {
-            _clean_value(key, depth + 1): _clean_value(item, depth + 1)
-            for key, item in value.items()
-        }
-    if type(value) in (list, tuple, set, frozenset):
-        cleaned = [_clean_value(item, depth + 1) for item in value]
-        if type(value) is list:
+
+    if isinstance(value, dict):
+        if seen is None:
+            seen = set()
+        if id(value) in seen:
+            return value
+        seen.add(id(value))
+        try:
+            cleaned = {
+                _clean_value(key, seen): _clean_value(item, seen)
+                for key, item in value.items()
+            }
+        finally:
+            seen.discard(id(value))
+        if type(value) is dict:
             return cleaned
+        try:
+            rebuilt = value.copy()
+            rebuilt.clear()
+            rebuilt.update(cleaned)
+            return rebuilt
+        except Exception:
+            return cleaned
+
+    if isinstance(value, (list, tuple, set, frozenset)):
+        if seen is None:
+            seen = set()
+        if id(value) in seen:
+            return value
+        seen.add(id(value))
+        try:
+            cleaned_items = [_clean_value(item, seen) for item in value]
+        finally:
+            seen.discard(id(value))
+        if type(value) is list:
+            return cleaned_items
         if type(value) is tuple:
-            return tuple(cleaned)
+            return tuple(cleaned_items)
         if type(value) is set:
-            return set(cleaned)
-        return frozenset(cleaned)
+            return set(cleaned_items)
+        if type(value) is frozenset:
+            return frozenset(cleaned_items)
+        try:
+            rebuilt = value.copy()
+            rebuilt.clear()
+            rebuilt.extend(cleaned_items)
+            return rebuilt
+        except Exception:
+            return cleaned_items
+
     return value
 
 
@@ -181,19 +220,29 @@ def _exc_text_set(record, value) -> None:
 
 def _standard_record_keys() -> frozenset:
     """
-    حقول LogRecord القياسية + الحقول اللي الفورماتير بيحطها بنفسه.
+    الحقول اللي logging نفسه بيرفضها لو جت في extra.
 
-    أي مفتاح برّه المجموعة دي جاء من extra، فبيتنقّى وقت الكتابة. المجموعة
-    بتتحسب من صنف logging نفسه بدل ما تتكتب بالإيد، عشان إصدارات بايثون
-    الجديدة (taskName مثلًا) تفضل مغطاة.
+    الخاصية اللي المجموعة دي بتعتمد عليها: كل مفتاح فيها لازم يكون مفتاحًا
+    بيرفضه logging.Logger.makeRecord لما ييجي في extra (KeyError). لو مفتاح
+    دخل المجموعة وهو مش من الحقول القياسية على إصدار بايثون معيّن، فالسجل
+    بيقبله كـextra وإحنا بنسيبه خام — وده بالظبط ثغرة taskName على 3.10/3.11.
+
+    عشان كده المجموعة بتتحسب من الحقول الفعلية للسجل على الإصدار الحالي
+    (probe) زائد الحقلين اللي makeRecord بيرفضهم صريحًا (message وasctime)،
+    ومفيش أي مفتاح بيتضاف بالإيد. الخاصية نفسها متحقَّق منها في
+    tests/test_redaction_logging_nonstr_extra.py::test_standard_keys_are_exactly_what_logging_refuses_in_extra.
     """
     probe = logging.LogRecord("", 0, "", 0, "", (), None)
     keys = set(probe.__dict__)
-    keys.update({"message", "asctime", "taskName"})
+    keys.update({"message", "asctime"})
     return frozenset(keys)
 
 
 _STANDARD_RECORD_KEYS = _standard_record_keys()
+
+_INTERNAL_RECORD_KEYS = frozenset(
+    {_RECORD_MARKER, _MESSAGE_SNAPSHOT, _EXC_TEXT_CACHE}
+)
 
 
 class _RedactingRecordDict(dict):
@@ -214,9 +263,10 @@ class _RedactingRecordDict(dict):
 
     @staticmethod
     def _clean(key, value):
-        if key == "exc_text":
-            return _clean_exc_text_value(value)
-        if key in _STANDARD_RECORD_KEYS or key.startswith("_autorca_"):
+        # الحالة الشائعة (حقول السجل القياسية) بتبقى بحث واحد في set.
+        if key in _STANDARD_RECORD_KEYS:
+            return _clean_exc_text_value(value) if key == "exc_text" else value
+        if key in _INTERNAL_RECORD_KEYS:
             return value
         # أي مفتاح تاني جاء من extra (أو كتابة صريحة على القاموس)، وقيمته
         # ممكن تكون سر. التنقية بتحافظ على النوع.

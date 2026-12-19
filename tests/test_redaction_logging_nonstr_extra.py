@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import OrderedDict
 
 import pytest
 
@@ -23,6 +24,7 @@ from redaction import (
     install_log_redaction,
     uninstall_log_redaction,
 )
+from redaction.logging_filter import _STANDARD_RECORD_KEYS
 
 AWS_KEY = "AKIAIOSFODNN7EXAMPLE"
 BEARER = "Bearer abcdef1234567890xyzABC"
@@ -279,19 +281,108 @@ def test_extra_custom_object_field_stays_outside_the_guard(restore_logging, capt
     assert AWS_KEY in handler.text
 
 
-def test_container_depth_limit_is_documented(restore_logging, capture_logger):
-    """
-    التنقية جوه الحاويات المدمجة على عمق 3 مستويات. الأعمق من كده بيتساب،
-    والحد مكتوب في docstring الملف.
-    """
+def test_deeply_nested_containers_are_redacted(restore_logging, capture_logger):
+    """مفيش حد للعمق: الحاوية على 6 مستويات بتتنقّى زي السطحية."""
     install_log_redaction()
     handler = Capture("%(message)s|payload=%(payload)s")
     logger = capture_logger("autorca.n2.depth", handler)
 
-    shallow = {"a": {"b": AWS_KEY}}
-    deep = {"a": {"b": {"c": {"d": AWS_KEY}}}}
-    logger.warning("shallow", extra={"payload": shallow})
+    deep = {"a": {"b": {"c": {"d": {"e": {"f": AWS_KEY}}}}}}
     logger.warning("deep", extra={"payload": deep})
 
-    assert_no_secret(handler.lines[0], AWS_KEY)
-    assert AWS_KEY in handler.lines[1]
+    assert_no_secret(handler.text, AWS_KEY)
+    assert handler.record.__dict__["payload"]["a"]["b"]["c"]["d"]["e"]["f"] == REDACTED_AWS
+
+
+def test_self_referencing_container_does_not_recurse_forever(restore_logging, capture_logger):
+    """حاوية جواها نفسها: التنقية بتحماية الهوية بترجع من غير recursion لا نهائي."""
+    install_log_redaction()
+    handler = Capture("%(message)s")
+    logger = capture_logger("autorca.n2.cycle", handler)
+
+    payload = {"key": AWS_KEY}
+    payload["self"] = payload
+    logger.warning("cycle", extra={"payload": payload})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    assert handler.record.__dict__["payload"]["key"] == REDACTED_AWS
+
+
+def test_ordered_dict_values_are_redacted_and_keep_their_type(restore_logging, capture_logger):
+    """OrderedDict من الـstdlib: subclass لحاوية، بيتنقّى ويفضل OrderedDict."""
+    install_log_redaction()
+    handler = Capture("%(message)s|ctx=%(context)s")
+    logger = capture_logger("autorca.n2.ordered_dict", handler)
+
+    context = OrderedDict([("key", AWS_KEY), ("note", "login")])
+    logger.warning("login ok", extra={"context": context})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    cleaned = handler.record.__dict__["context"]
+    assert isinstance(cleaned, OrderedDict), "النوع لازم يفضل OrderedDict"
+    assert list(cleaned) == ["key", "note"], "الترتيب محفوظ"
+    assert cleaned["key"] == REDACTED_AWS
+
+
+def test_ordered_dict_message_is_redacted_and_stays_ordered(restore_logging, capture_logger):
+    install_log_redaction()
+    handler = Capture()
+    logger = capture_logger("autorca.n2.ordered_msg", handler)
+
+    logger.warning(OrderedDict([("key", AWS_KEY)]))
+
+    assert_no_secret(handler.text, AWS_KEY)
+    message = handler.record.__dict__["msg"]
+    assert isinstance(message, OrderedDict)
+    assert message["key"] == REDACTED_AWS
+
+
+def test_extra_taskname_field_is_never_left_raw(restore_logging, capture_logger):
+    """
+    taskName حقل قياسي في 3.12+ بس. على 3.10/3.11 logging بيقبله كـextra،
+    فلازم يتنقّى. على 3.12+ logging بيرفضه من الأصل، والاختبار بيتأكد من ده.
+    """
+    install_log_redaction()
+    handler = Capture("%(message)s|task=%(taskName)s")
+    logger = capture_logger("autorca.n2.taskname", handler)
+
+    if "taskName" in _STANDARD_RECORD_KEYS:
+        with pytest.raises(KeyError):
+            logger.warning("login ok", extra={"taskName": AWS_KEY})
+        return
+
+    logger.warning("login ok", extra={"taskName": AWS_KEY})
+    assert_no_secret(handler.text, AWS_KEY)
+
+
+def test_standard_keys_are_exactly_what_logging_refuses_in_extra():
+    """
+    الخاصية اللي مجموعة الحقول القياسية مبنية عليها، متحقَّق منها عمليًا:
+    كل مفتاح فيها بيرفضه logging.Logger.makeRecord لما ييجي في extra
+    (KeyError)، ومفاتيح extra العادية بتعدي. لو المفتاح مش قياسي على
+    الإصدار الحالي ومش بيرفضه logging، فهو ثغرة (زي taskName قبل 3.12).
+    """
+    logger = logging.getLogger("autorca.n2.property")
+    probe = logging.LogRecord("x", 0, __file__, 1, "", (), None)
+    refused = set()
+    # القياس بـfactory قياسي: صنفنا بيحوّل exc_text لـproperty، فمابيبقاش في
+    # __dict__ وmakeRecord بيقبله — والحالة دي متغطية باختبارات exc_text،
+    # مش بتتناقض مع الخاصية.
+    previous_factory = logging.getLogRecordFactory()
+    logging.setLogRecordFactory(logging.LogRecord)
+    try:
+        for key in sorted(_STANDARD_RECORD_KEYS):
+            try:
+                logger.makeRecord(
+                    "autorca.n2.property", logging.INFO, __file__, 1, "m", (), None, None,
+                    {key: "x"},
+                )
+            except KeyError:
+                refused.add(key)
+    finally:
+        logging.setLogRecordFactory(previous_factory)
+    assert refused == set(_STANDARD_RECORD_KEYS), (
+        "مفاتيح في المجموعة مش بيرفضها logging فبتتساب خام: "
+        f"{sorted(set(_STANDARD_RECORD_KEYS) - refused)}"
+    )
+    assert set(_STANDARD_RECORD_KEYS) <= set(probe.__dict__) | {"message", "asctime"}
