@@ -165,6 +165,9 @@ print(result.evidence_list)     # كل الأدلة المستخلصة
 print(result.hypotheses)        # كل الفرضيات (selected/rejected/low_confidence)
 ```
 
+حدود تنقية السجلات (المدعوم وغير المدعوم) موثّقة في
+[`docs/LOGGING_SUPPORTED_USAGE.md`](docs/LOGGING_SUPPORTED_USAGE.md).
+
 ## هيكل المشروع
 
 ```
