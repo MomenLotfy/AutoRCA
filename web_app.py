@@ -81,6 +81,14 @@ LOG = logging.getLogger("autorca.web")
 
 _QUERY_STRING_RE = re.compile(r"\?[^\s\"]*")
 
+# أي شكل مسار مطلق في نص سجل بيتشال: السجل بيوصف الحدث، مش المكان.
+_ABSOLUTE_PATH_RE = re.compile(r"(?<![\w.])/(?:[^\s:'\"]+)")
+
+
+def _strip_paths(text: str) -> str:
+    """بيشيل أي مسار مطلق من نص قبل ما يتكتب في السجل."""
+    return _ABSOLUTE_PATH_RE.sub("<path>", text)
+
 
 class AnalysisRequestError(ValueError):
     pass
@@ -614,19 +622,27 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         except AccessDenied as exc:
             # رسالة موحدة واحدة، والسبب الداخلي في السجل فقط مع معرّف حادثة.
             incident = _incident_id()
-            LOG.warning("access denied incident=%s reason=%s", incident, exc.reason)
+            LOG.warning("access denied incident=%s reason=%s", incident, _strip_paths(exc.reason))
             self._send_json({"error": str(exc)}, 400)
         except ResourceTooLarge as exc:
             incident = _incident_id()
-            LOG.warning("file too large incident=%s reason=%s", incident, exc.reason)
+            LOG.warning("file too large incident=%s reason=%s", incident, _strip_paths(exc.reason))
             self._send_json({"error": str(exc)}, 413)
         except FileCollectorError:
             self._send_json({"error": "The source file is empty."}, 400)
         except (json.JSONDecodeError, AnalysisRequestError) as exc:
             self._send_json({"error": redact_text(str(exc))}, 400)
-        except Exception:  # noqa: BLE001 - the UI needs one clear message
+        except Exception as exc:  # noqa: BLE001 - the UI needs one clear message
+            # التفاصيل للسجل بعد شيل المسارات، والعميل بياخد رسالة واحدة
+            # ومعرّف حادثة بيربطها بالسطر ده. مفيش traceback في السجل: الـ
+            # traceback بيحمل مسارات ملفات الكود.
             incident = _incident_id()
-            LOG.exception("analysis failed incident=%s", incident)
+            LOG.error(
+                "analysis failed incident=%s type=%s detail=%s",
+                incident,
+                type(exc).__name__,
+                _strip_paths(str(exc)),
+            )
             self._send_json({"error": "Analysis failed.", "incident": incident}, 500)
 
     # ------------------------------------------------------------------
