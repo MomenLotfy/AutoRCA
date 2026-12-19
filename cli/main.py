@@ -233,91 +233,92 @@ def run_analyze(args: argparse.Namespace) -> int:
         except AccessDenied as e:
             _print_error(f"[error] {e}")
             return 1
+        # الـfd بتاع دليل المستودع بيتقفل في كل المسارات — نجاح أو فشل.
         try:
-            git_collector = GitCollector(repo_dir)
-        except GitCollectorError as e:
-            _print_error(f"[error] {e}")
-            return 1
-
-        try:
-            sources = collect_sources(args, git_collector, policy)
-        except (CLIError, FileCollectorError) as e:
-            _print_error(f"[error] {e}")
-            return 1
-        except (AccessDenied, ResourceTooLarge) as e:
-            # رسالة موحدة واحدة: مفيش مسار ولا errno ولا فرق بين الأسباب.
-            _print_error(f"[error] {e}")
-            return 1
-
-        try:
-            commit_sha = args.commit or git_collector.resolve_commit_sha()
-        except GitCollectorError:
-            commit_sha = None
-        try:
-            branch = git_collector.resolve_branch()
-        except GitCollectorError:
-            branch = "unknown"
-
-        pipeline = AnalysisPipeline.from_config_files(
-            rules_config_path=DEFAULT_RULES_CONFIG,
-            taxonomy_path=DEFAULT_TAXONOMY,
-        )
-        analysis_id = f"AR{_timestamp_id()}"
-        result = pipeline.run(PipelineInput(analysis_id=analysis_id, sources=sources))
-
-        if args.llm:
-            if result.selected is None:
-                _print_error("[error] No root cause identified; LLM was not called.")
-                return 2
             try:
-                builder = RCARequestBuilder(
-                    rule_engine=pipeline._rule_engine,
-                    scoring_engine=pipeline._scoring_engine,
-                    taxonomy_index=pipeline._taxonomy_index,
-                    rules_config=pipeline._rules_config,
-                )
-                request = builder.build(
-                    analysis_id=result.analysis_id,
-                    selected=result.selected,
-                    all_hypotheses=result.hypotheses,
-                    evidence_list=result.evidence_list,
-                    repository_context=RepositoryContext(
-                        full_name=args.full_name or Path(args.repo).name,
-                        branch=branch,
-                        commit_sha=commit_sha or "unknown",
-                        environment=args.environment,
-                    ),
-                    diff_source=sources.get("git_diff"),
-                    log_source=(
-                        sources.get("traceback")
-                        or sources.get("ci_log")
-                        or sources.get("docker_output")
-                    ),
-                )
-                final_rca = LLMAnalysisService(
-                    OpenAICompatibleLLMClient()
-                ).generate_validated(request)
-            except LLMClientError as e:
+                git_collector = GitCollector(repo_dir)
+            except GitCollectorError as e:
                 _print_error(f"[error] {e}")
                 return 1
-            except Exception as e:
-                _print_error(f"[error] LLM result rejected by FinalRCAValidator: {e}")
+
+            try:
+                sources = collect_sources(args, git_collector, policy)
+            except (CLIError, FileCollectorError) as e:
+                _print_error(f"[error] {e}")
                 return 1
-            print(json.dumps(final_rca, ensure_ascii=False, indent=2))
-            return 0
+            except (AccessDenied, ResourceTooLarge) as e:
+                # رسالة موحدة واحدة: مفيش مسار ولا errno ولا فرق بين الأسباب.
+                _print_error(f"[error] {e}")
+                return 1
 
-        confidence = None
-        if result.selected:
-            confidence = pipeline.compute_confidence(result.selected.score)
+            try:
+                commit_sha = args.commit or git_collector.resolve_commit_sha()
+            except GitCollectorError:
+                commit_sha = None
+            try:
+                branch = git_collector.resolve_branch()
+            except GitCollectorError:
+                branch = "unknown"
 
-        renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
-        report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
+            pipeline = AnalysisPipeline.from_config_files(
+                rules_config_path=DEFAULT_RULES_CONFIG,
+                taxonomy_path=DEFAULT_TAXONOMY,
+            )
+            analysis_id = f"AR{_timestamp_id()}"
+            result = pipeline.run(PipelineInput(analysis_id=analysis_id, sources=sources))
 
-        print(report)
-        return 0 if result.selected else 2
+            if args.llm:
+                if result.selected is None:
+                    _print_error("[error] No root cause identified; LLM was not called.")
+                    return 2
+                try:
+                    builder = RCARequestBuilder(
+                        rule_engine=pipeline._rule_engine,
+                        scoring_engine=pipeline._scoring_engine,
+                        taxonomy_index=pipeline._taxonomy_index,
+                        rules_config=pipeline._rules_config,
+                    )
+                    request = builder.build(
+                        analysis_id=result.analysis_id,
+                        selected=result.selected,
+                        all_hypotheses=result.hypotheses,
+                        evidence_list=result.evidence_list,
+                        repository_context=RepositoryContext(
+                            full_name=args.full_name or Path(args.repo).name,
+                            branch=branch,
+                            commit_sha=commit_sha or "unknown",
+                            environment=args.environment,
+                        ),
+                        diff_source=sources.get("git_diff"),
+                        log_source=(
+                            sources.get("traceback")
+                            or sources.get("ci_log")
+                            or sources.get("docker_output")
+                        ),
+                    )
+                    final_rca = LLMAnalysisService(
+                        OpenAICompatibleLLMClient()
+                    ).generate_validated(request)
+                except LLMClientError as e:
+                    _print_error(f"[error] {e}")
+                    return 1
+                except Exception as e:
+                    _print_error(f"[error] LLM result rejected by FinalRCAValidator: {e}")
+                    return 1
+                print(json.dumps(final_rca, ensure_ascii=False, indent=2))
+                return 0
 
+            confidence = None
+            if result.selected:
+                confidence = pipeline.compute_confidence(result.selected.score)
 
+            renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
+            report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
 
+            print(report)
+            return 0 if result.selected else 2
+        finally:
+            os.close(repo_dir.fd)
 
 def _timestamp_id() -> str:
     import datetime as dt

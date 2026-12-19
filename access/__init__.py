@@ -5,7 +5,8 @@ access — نقطة القراءة الوحيدة للملفات في AutoRCA (S
 `RootId`، `AuthorizedFile`، `AuthorizedDir`، `AccessPolicy`.
 
 `AccessPolicy` فيها خمس دوال بس: `from_roots`، `roots`، `root_for`،
-`open_text`، `open_dir`. العلامة الداخلية لبناء الكائنات مابتتصدرش من هنا.
+`open_text`، `open_dir`. العلامة الداخلية لبناء الكائنات مابتتصدرش من هنا،
+لكن ده حاجز ضد الاستخدام بالغلط مش حد أمني — راجع `access/types.py`.
 
 5A مش مربوطة بأي نقطة دخول: الويب والـCLI والـcollectors ما بيستوردوش
 الوحدة دي في المرحلة 5A.

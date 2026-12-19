@@ -275,3 +275,59 @@ def test_bare_repository_is_supported(tmp_path, repo):
 
     collector = _collector(bare)
     assert "-PORT = 8000" in collector.collect_diff()
+
+
+# =============================================================================
+# تبديل git dir بعد البناء (TOCTOU)
+# =============================================================================
+def test_swapping_the_git_dir_after_construction_is_refused(tmp_path, repo):
+    """
+    الثغرة اللي أبلغ عنها المراجع: بعد بناء الـcollector، بدّل `.git` بملف
+    gitfile بيشاور على مستودع برّه الجذر. قبل الإصلاح كان collect_diff
+    بيرجّع diff المستودع الخارجي؛ بعد تثبيت الـfd بيترفض.
+    """
+    outside = tmp_path / "outside_repo"
+    outside.mkdir()
+    _git(outside, "init", "-q")
+    _git(outside, "config", "user.email", "test@local")
+    _git(outside, "config", "user.name", "Test")
+    (outside / "outside.py").write_text("OUTSIDE = 1\n", encoding="utf-8")
+    _git(outside, "add", "-A")
+    _git(outside, "commit", "-q", "-m", "Outside one")
+    (outside / "outside.py").write_text("OUTSIDE = 2\n", encoding="utf-8")
+    _git(outside, "add", "-A")
+    _git(outside, "commit", "-q", "-m", "Outside two")
+
+    collector = _collector(repo)
+
+    real_git = repo / ".git"
+    real_git.rename(repo / ".git.original")
+    (repo / ".git").write_text(f"gitdir: {outside / '.git'}\n", encoding="utf-8")
+
+    with pytest.raises(GitCollectorError) as error:
+        collector.collect_diff()
+    message = str(error.value)
+    assert "outside.py" not in message
+    assert str(tmp_path) not in message
+
+
+def test_replacing_the_git_dir_with_another_repository_is_refused(tmp_path, repo):
+    collector = _collector(repo)
+
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    _git(other, "config", "user.email", "test@local")
+    _git(other, "config", "user.name", "Test")
+    (other / "x.py").write_text("X = 1\n", encoding="utf-8")
+    _git(other, "add", "-A")
+    _git(other, "commit", "-q", "-m", "one")
+    (other / "x.py").write_text("X = 2\n", encoding="utf-8")
+    _git(other, "add", "-A")
+    _git(other, "commit", "-q", "-m", "two")
+
+    (repo / ".git").rename(repo / ".git.moved")
+    os.replace(other / ".git", repo / ".git")
+
+    with pytest.raises(GitCollectorError):
+        collector.collect_diff()

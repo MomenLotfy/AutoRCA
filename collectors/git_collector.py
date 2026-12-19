@@ -21,6 +21,7 @@ revision، وده كان بيسمح بحاجات زي --output=<path> إن git �
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import stat
@@ -111,6 +112,9 @@ _ALTERNATES_REFUSED = "This repository uses an objects alternates file, which is
 _GIT_FAILED = "git could not complete the request."
 _GIT_TIMEOUT = "git did not finish within the time limit."
 _EMPTY_DIFF = "git returned an empty diff for this commit."
+_GIT_DIR_CHANGED = (
+    "The Git directory changed after it was verified; the request is refused."
+)
 
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -172,7 +176,10 @@ class GitCollector:
         self._home = tempfile.TemporaryDirectory(prefix="autorca-git-home-")
         self._env = self._build_env(source_env)
         self._cwd, self._cwd_is_pinned = self._pin_cwd()
-        self._git_dir = self._locate_git_dir()
+        self._git_dir, self._bare = self._locate_git_dir()
+        # هوية الـgit dir (dev/ino) من الـfd نفسه: كل أمر git بيتحقق منها
+        # قبل التشغيل، فأي تبديل بعد البناء بيترفض.
+        self._git_dir_identity = self._git_dir_stat()
         self._refuse_alternates()
         self._verify_identity()
 
@@ -234,7 +241,7 @@ class GitCollector:
     def _boundaries(self) -> Tuple[str, ...]:
         return (os.path.realpath(self._root),) + self._extra_git_dirs
 
-    def _locate_git_dir(self) -> str:
+    def _locate_git_dir(self) -> Tuple[str, bool]:
         """
         بيحدد git dir بأمان: فتح `.git` نسبةً لـfd المستودع مع O_NOFOLLOW.
 
@@ -248,7 +255,7 @@ class GitCollector:
         if entry is None:
             if self._looks_bare():
                 self._assert_allowed(self.repo_path, _GIT_DIR_OUTSIDE)
-                return self.repo_path
+                return self.repo_path, True
             raise GitCollectorError(_NOT_A_REPOSITORY)
 
         try:
@@ -256,7 +263,7 @@ class GitCollector:
             if stat.S_ISDIR(info.st_mode):
                 git_dir = os.path.join(self.repo_path, ".git")
                 self._assert_allowed(git_dir, _GIT_DIR_OUTSIDE)
-                return git_dir
+                return git_dir, False
             if not stat.S_ISREG(info.st_mode):
                 raise GitCollectorError(_NOT_A_REPOSITORY)
         finally:
@@ -265,7 +272,7 @@ class GitCollector:
         target = self._read_gitfile()
         git_dir = target if os.path.isabs(target) else os.path.join(self.repo_path, target)
         self._assert_allowed(git_dir, _WORKTREE_REFUSED)
-        return git_dir
+        return git_dir, False
 
     def _read_gitfile(self) -> str:
         fd = self._open_entry(".git", os.O_RDONLY | _O_NOFOLLOW | _O_CLOEXEC)
@@ -300,15 +307,48 @@ class GitCollector:
         if not _is_inside(git_dir, self._boundaries()):
             raise GitCollectorError(message)
 
-    def _refuse_alternates(self) -> None:
-        """`objects/info/alternates` غير الفاضي = كائنات من مستودع تاني → رفض."""
+    def _open_git_dir(self) -> int:
+        """فتح git dir للقراءة فقط، بلا تتبّع symlink."""
         try:
-            git_dir_fd = os.open(
-                self._git_dir,
-                os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC,
-            )
+            return os.open(self._git_dir, os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW | _O_CLOEXEC)
         except OSError:
             raise GitCollectorError(_UNREADABLE_METADATA) from None
+
+    def _git_dir_stat(self):
+        fd = self._open_git_dir()
+        try:
+            return os.fstat(fd)
+        finally:
+            os.close(fd)
+
+    @contextlib.contextmanager
+    def _pinned_git_dir(self):
+        """
+        يفتح git dir الآن، ويتحقق إنه نفس الـinode اللي اتحقق منه وقت البناء،
+        ويسلّم الـfd لـgit نفسه عبر `/proc/self/fd/<fd>`.
+
+        الفتح بدون O_CLOEXEC عن قصد: الـfd هو اللي بيقفل النافذة — git بيقرأ
+        الـinode المثبت، مش المسار. أي تبديل بين البناء والتشغيل بيغيّر
+        الـinode → رفض.
+        """
+        try:
+            fd = os.open(self._git_dir, os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW)
+        except OSError:
+            raise GitCollectorError(_UNREADABLE_METADATA) from None
+        try:
+            info = os.fstat(fd)
+            if (info.st_dev, info.st_ino) != (
+                self._git_dir_identity.st_dev,
+                self._git_dir_identity.st_ino,
+            ):
+                raise GitCollectorError(_GIT_DIR_CHANGED)
+            yield fd
+        finally:
+            os.close(fd)
+
+    def _refuse_alternates(self) -> None:
+        """`objects/info/alternates` غير الفاضي = كائنات من مستودع تاني → رفض."""
+        git_dir_fd = self._open_git_dir()
 
         try:
             objects = self._open_child(
@@ -361,31 +401,47 @@ class GitCollector:
     # تشغيل git
     # ------------------------------------------------------------------
     def _git(self, *args: str) -> str:
-        command = ["git"]
-        if not self._cwd_is_pinned:
-            # ماك: مفيش تثبيت بالـfd — بنمرر المسار ونعيد التحقق بعده.
-            command += ["-C", self.repo_path]
-        command += [
-            "-c", "core.fsmonitor=false",
-            "-c", "core.hooksPath=/dev/null",
-            *args,
-        ]
-        try:
-            result = subprocess.run(
-                command,
-                cwd=self._cwd,
-                env=self._env,
-                capture_output=True,
-                text=True,
-                timeout=GIT_TIMEOUT_SECONDS,
-            )
-        except subprocess.TimeoutExpired:
-            raise GitCollectorError(_GIT_TIMEOUT) from None
-        except OSError:
-            raise GitCollectorError(_GIT_FAILED) from None
-        if result.returncode != 0:
-            raise GitCollectorError(_GIT_FAILED)
-        return result.stdout
+        with self._pinned_git_dir() as git_fd:
+            command = ["git"]
+            env = dict(self._env)
+            pass_fds: Tuple[int, ...] = ()
+
+            if self._cwd_is_pinned:
+                # لينكس: git بيشتغل على الـinode المثبت، مش على المسار.
+                env["GIT_DIR"] = f"/proc/self/fd/{git_fd}"
+                pass_fds = (git_fd,)
+                if not self._bare:
+                    env["GIT_WORK_TREE"] = f"/proc/self/fd/{self._dir.fd}"
+                    pass_fds = (git_fd, self._dir.fd)
+            else:
+                # ماك: مفيش /proc — مسار + إعادة تحقق فورية قبل كل أمر.
+                command += ["-C", self.repo_path]
+                env["GIT_DIR"] = self._git_dir
+                if not self._bare:
+                    env["GIT_WORK_TREE"] = self.repo_path
+
+            command += [
+                "-c", "core.fsmonitor=false",
+                "-c", "core.hooksPath=/dev/null",
+                *args,
+            ]
+            try:
+                result = subprocess.run(
+                    command,
+                    cwd=self._cwd,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=GIT_TIMEOUT_SECONDS,
+                    pass_fds=pass_fds,
+                )
+            except subprocess.TimeoutExpired:
+                raise GitCollectorError(_GIT_TIMEOUT) from None
+            except OSError:
+                raise GitCollectorError(_GIT_FAILED) from None
+            if result.returncode != 0:
+                raise GitCollectorError(_GIT_FAILED)
+            return result.stdout
 
     # ------------------------------------------------------------------
     # الواجهة القديمة (نفس السلوك، من غير مسارات في الرسائل)

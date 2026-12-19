@@ -60,25 +60,49 @@ def _is_allowed(relative: str) -> bool:
     return any(relative.startswith(prefix) for prefix in ALLOWED_PREFIXES)
 
 
+# وحدات وأسماء بتفتح/تقرأ ملفات أو تشغّل عمليات.
+_MODULE_CALLS = {
+    "os": {"open", "read", "readv", "pread", "sendfile", "scandir", "listdir", "walk", "stat", "lstat"},
+    "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
+    "io": {"open"},
+    "codecs": {"open"},
+    "subprocess": {"run", "Popen", "check_output", "call", "check_call"},
+}
+_IMPORT_FROM = {
+    "os": {"open", "read", "scandir", "listdir", "walk", "stat", "lstat"},
+    "shutil": {"copyfile", "copy", "copy2", "copytree", "move", "copyfileobj"},
+    "io": {"open"},
+    "codecs": {"open"},
+    "subprocess": {"run", "Popen", "check_output", "call", "check_call"},
+}
+_BARE_NAMES = {"open"}
+
+
 def _file_operations(tree: ast.AST) -> list[tuple[str, int]]:
     found: list[tuple[str, int]] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            root = node.module.split(".")[0]
+            for alias in node.names:
+                if alias.name in _IMPORT_FROM.get(root, set()):
+                    found.append((f"from {root} import {alias.name}", node.lineno))
+            continue
         if not isinstance(node, ast.Call):
             continue
         func = node.func
-        if isinstance(func, ast.Name) and func.id == "open":
-            found.append(("open", node.lineno))
+        if isinstance(func, ast.Name) and func.id in _BARE_NAMES:
+            found.append((func.id, node.lineno))
         elif isinstance(func, ast.Attribute) and func.attr in {"read_text", "read_bytes"}:
             found.append((f"path.{func.attr}", node.lineno))
-        elif isinstance(func, ast.Attribute) and func.attr == "open":
+        elif isinstance(func, ast.Attribute):
             receiver = func.value
-            if isinstance(receiver, ast.Name) and receiver.id == "os":
-                found.append(("os.open", node.lineno))
-            else:
+            if isinstance(receiver, ast.Name):
+                if func.attr in _MODULE_CALLS.get(receiver.id, set()):
+                    found.append((f"{receiver.id}.{func.attr}", node.lineno))
+                elif func.attr == "open":
+                    found.append(("path.open", node.lineno))
+            elif func.attr == "open":
                 found.append(("path.open", node.lineno))
-        elif isinstance(func, ast.Attribute) and func.attr in {"run", "Popen", "check_output", "call"}:
-            if isinstance(func.value, ast.Name) and func.value.id == "subprocess":
-                found.append(("subprocess", node.lineno))
     return found
 
 
@@ -136,3 +160,32 @@ def test_no_new_root_for_helper_was_added():
 
     public = {name for name in dir(AccessPolicy) if not name.startswith("_")}
     assert public == {"from_roots", "roots", "root_for", "open_text", "open_dir"}
+
+
+def test_the_boundary_checker_catches_the_evasions_that_slipped_past_before():
+    """
+    الاختبار ده بيختبر الفاحص نفسه: الأشكال اللي عدّت قبل التوسيع
+    (shutil.copyfile، os.scandir، from subprocess import run) لازم تتلقط.
+    """
+    import textwrap
+
+    source = textwrap.dedent(
+        """
+        import shutil
+        import os
+        from subprocess import run
+
+        def sneaky(path, target):
+            shutil.copyfile(path, target)
+            for entry in os.scandir(path):
+                pass
+            run(["ls"])
+            with open(path) as handle:
+                return handle.read()
+        """
+    )
+    found = {kind for kind, _line in _file_operations(ast.parse(source))}
+    assert "from subprocess import run" in found
+    assert "shutil.copyfile" in found
+    assert "os.scandir" in found
+    assert "open" in found

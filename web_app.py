@@ -408,112 +408,136 @@ def _analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> 
     with _request_policy(settings) as policy:
         # مسار المستودع بيتحوّل لكائن مفوّض واحد — مفيش مسار خام بيعدّي.
         repo_dir = policy.open_dir(repo)
+        # الـfd بتاع الدليل المفوّض بيتقفل في كل المسارات — نجاح أو رفض.
         try:
-            git = GitCollector(repo_dir)
-        except GitCollectorError:
-            raise AnalysisRequestError(
-                "The repository path is not a readable Git repository."
-            ) from None
-
-        sources: Dict[str, str] = {}
-        if not payload.get("no_diff", False):
-            try:
-                sources["git_diff"] = git.collect_diff(commit=commit_input)
-            except GitRefValidationError as exc:
-                raise AnalysisRequestError(str(exc)) from exc
-            except GitCollectorError:
-                # A repository may have no commit yet; other real files can still be used.
-                pass
-
-        source_fields = (
-            ("traceback", "traceback"),
-            ("docker_log", "docker_output"),
-            ("ci_log", "ci_log"),
-        )
-        for field, source_name in source_fields:
-            raw_path = str(payload.get(field, "")).strip()
-            if not raw_path:
-                continue
-            sources[source_name] = _read_source(policy, raw_path)
-
-        if not sources:
-            raise AnalysisRequestError(
-                "No incident data collected. Provide a real traceback/log path or allow Git diff collection."
+            return _analyze_authorized(
+                payload=payload,
+                policy=policy,
+                repo=repo,
+                environment=environment,
+                commit_input=commit_input,
+                repo_dir=repo_dir,
             )
+        finally:
+            os.close(repo_dir.fd)
 
-        try:
-            commit_sha = commit_input or git.resolve_commit_sha()
-        except GitCollectorError:
-            commit_sha = "unknown"
-        try:
-            branch = git.resolve_branch()
-        except GitCollectorError:
-            branch = "unknown"
 
-        pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
-        result = pipeline.run(PipelineInput(analysis_id=_analysis_id(), sources=sources))
-        selected = result.selected
-        deterministic = {
-            "analysis_id": result.analysis_id,
-            "environment": environment,
-            "commit_sha": commit_sha,
-            "branch": branch,
-            "repository": str(payload.get("full_name", "")).strip() or Path(repo).name,
-            "root_cause": selected.label if selected else None,
-            "confidence": pipeline.compute_confidence(selected.score) if selected else None,
-            "severity": (
-                pipeline.resolve_severity(
-                    selected.failure_type_id,
-                    {"environment": environment},
-                )
-                if selected
-                else None
-            ),
-            "evidence": result.evidence_list,
+def _analyze_authorized(
+    *,
+    payload: dict,
+    policy: AccessPolicy,
+    repo: str,
+    environment: str,
+    commit_input: Optional[str],
+    repo_dir,
+) -> dict:
+    """جسم التحليل بعد ما المستودع بقى دليلًا مفوّضًا. الـfd مملوك للمستدعي."""
+    try:
+        git = GitCollector(repo_dir)
+    except GitCollectorError:
+        raise AnalysisRequestError(
+            "The repository path is not a readable Git repository."
+        ) from None
+
+    sources: Dict[str, str] = {}
+    if not payload.get("no_diff", False):
+        try:
+            sources["git_diff"] = git.collect_diff(commit=commit_input)
+        except GitRefValidationError as exc:
+            raise AnalysisRequestError(str(exc)) from exc
+        except GitCollectorError:
+            # A repository may have no commit yet; other real files can still be used.
+            pass
+
+    source_fields = (
+        ("traceback", "traceback"),
+        ("docker_log", "docker_output"),
+        ("ci_log", "ci_log"),
+    )
+    for field, source_name in source_fields:
+        raw_path = str(payload.get(field, "")).strip()
+        if not raw_path:
+            continue
+        sources[source_name] = _read_source(policy, raw_path)
+
+    if not sources:
+        raise AnalysisRequestError(
+            "No incident data collected. Provide a real traceback/log path or allow Git diff collection."
+        )
+
+    try:
+        commit_sha = commit_input or git.resolve_commit_sha()
+    except GitCollectorError:
+        commit_sha = "unknown"
+    try:
+        branch = git.resolve_branch()
+    except GitCollectorError:
+        branch = "unknown"
+
+    pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
+    result = pipeline.run(PipelineInput(analysis_id=_analysis_id(), sources=sources))
+    selected = result.selected
+    deterministic = {
+        "analysis_id": result.analysis_id,
+        "environment": environment,
+        "commit_sha": commit_sha,
+        "branch": branch,
+        "repository": str(payload.get("full_name", "")).strip() or Path(repo).name,
+        "root_cause": selected.label if selected else None,
+        "confidence": pipeline.compute_confidence(selected.score) if selected else None,
+        "severity": (
+            pipeline.resolve_severity(
+                selected.failure_type_id,
+                {"environment": environment},
+            )
+            if selected
+            else None
+        ),
+        "evidence": result.evidence_list,
+    }
+
+    if not selected:
+        return {
+            "deterministic": deterministic,
+            "final_rca": None,
+            "llm_error": None,
         }
 
-        if not selected:
-            return {
-                "deterministic": deterministic,
-                "final_rca": None,
-                "llm_error": None,
-            }
+    builder = RCARequestBuilder(
+        rule_engine=pipeline._rule_engine,
+        scoring_engine=pipeline._scoring_engine,
+        taxonomy_index=pipeline._taxonomy_index,
+        rules_config=pipeline._rules_config,
+    )
+    request = builder.build(
+        analysis_id=result.analysis_id,
+        selected=selected,
+        all_hypotheses=result.hypotheses,
+        evidence_list=result.evidence_list,
+        repository_context=RepositoryContext(
+            full_name=deterministic["repository"],
+            branch=branch,
+            commit_sha=commit_sha,
+            environment=environment,
+        ),
+        diff_source=sources.get("git_diff"),
+        log_source=(
+            sources.get("traceback")
+            or sources.get("ci_log")
+            or sources.get("docker_output")
+        ),
+    )
 
-        builder = RCARequestBuilder(
-            rule_engine=pipeline._rule_engine,
-            scoring_engine=pipeline._scoring_engine,
-            taxonomy_index=pipeline._taxonomy_index,
-            rules_config=pipeline._rules_config,
-        )
-        request = builder.build(
-            analysis_id=result.analysis_id,
-            selected=selected,
-            all_hypotheses=result.hypotheses,
-            evidence_list=result.evidence_list,
-            repository_context=RepositoryContext(
-                full_name=deterministic["repository"],
-                branch=branch,
-                commit_sha=commit_sha,
-                environment=environment,
-            ),
-            diff_source=sources.get("git_diff"),
-            log_source=(
-                sources.get("traceback")
-                or sources.get("ci_log")
-                or sources.get("docker_output")
-            ),
-        )
+    # القرار الحتمي مكتمل بغض النظر عن طبقة الشرح: غياب مزود الموديل ليس
+    # فشلًا للتحليل، فيُعاد القرار مع سبب واضح بدل رمي خطأ 400 يضيّع النتيجة.
+    llm_error: Optional[str] = None
+    final_rca: Optional[dict] = None
+    try:
+        final_rca = LLMAnalysisService(OpenAICompatibleLLMClient()).generate_validated(request)
+    except LLMClientError as exc:
+        llm_error = str(exc)
 
-        # القرار الحتمي مكتمل بغض النظر عن طبقة الشرح: غياب مزود الموديل ليس
-        # فشلًا للتحليل، فيُعاد القرار مع سبب واضح بدل رمي خطأ 400 يضيّع النتيجة.
-        llm_error: Optional[str] = None
-        final_rca: Optional[dict] = None
-        try:
-            final_rca = LLMAnalysisService(OpenAICompatibleLLMClient()).generate_validated(request)
-        except LLMClientError as exc:
-            llm_error = str(exc)
-
-        return {"deterministic": deterministic, "final_rca": final_rca, "llm_error": llm_error}
+    return {"deterministic": deterministic, "final_rca": final_rca, "llm_error": llm_error}
 
 
 class AutoRCAHandler(BaseHTTPRequestHandler):
