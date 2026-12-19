@@ -19,7 +19,7 @@ import pickle
 
 import pytest
 
-from redaction import install_log_redaction, uninstall_log_redaction
+from redaction import install_log_filter, install_log_redaction, uninstall_log_redaction
 
 AWS_KEY = "AKIAIOSFODNN7EXAMPLE"
 BEARER = "Bearer abcdef1234567890xyzABC"
@@ -251,7 +251,7 @@ def test_third_party_subclass_record_is_guarded(redaction, logger_for):
 
     assert_clean(handler.payload)
     record = handler.records[0]
-    assert type(record).__name__ == "Vendor", "صنف المكتبة التانية لازم يفضل زي ما هو"
+    assert isinstance(record, Vendor), "الوراثة لازم تفضل عشان isinstance"
     assert record.vendor_field == "v1"
 
 
@@ -277,3 +277,93 @@ def test_other_fields_keep_their_types(redaction):
     assert record.levelno == 30
     assert isinstance(record.__dict__["created"], float)
     assert record.getMessage() == "msg 7"
+
+
+# ---------------------------------------------------------------------------
+# P2 — الإسناد بالسمة على سجل من صنف مكتبة تانية
+# ---------------------------------------------------------------------------
+
+
+class VendorRecord(logging.LogRecord):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.vendor_field = "v1"
+
+
+class SlottedRecord(logging.LogRecord):
+    __slots__ = ("exc_text",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+
+def test_attribute_assignment_on_foreign_factory_record_is_redacted(redaction):
+    logging.setLogRecordFactory(lambda *a, **k: VendorRecord(*a, **k))
+    install_log_redaction()
+
+    record = logging.getLogRecordFactory()("autorca.p2.factory", 40, "p.py", 1, "failed", (), None)
+    record.exc_text = RAW_TRACEBACK
+
+    assert_clean(str(vars(record)))
+    assert_clean(record.exc_text or "")
+
+
+def test_attribute_assignment_after_a_filtered_logger_is_redacted(redaction, logger_for):
+    handler = Capture()
+    logger = logger_for("autorca.p2.filtered", handler)
+    install_log_redaction()
+    install_log_filter(logger)
+
+    record = VendorRecord("autorca.p2.filtered", 40, "p.py", 1, "failed", (), None)
+    logger.handle(record)                 # الفلتر بيمرّ عليه ويحوّله للصنف المحروس
+    record.exc_text = RAW_TRACEBACK
+
+    assert_clean(str(vars(record)))
+    assert_clean(record.exc_text or "")
+
+
+def test_attribute_assignment_on_slotted_foreign_class_is_redacted(redaction):
+    logging.setLogRecordFactory(lambda *a, **k: SlottedRecord(*a, **k))
+    install_log_redaction()
+
+    record = logging.getLogRecordFactory()("autorca.p2.slots", 40, "p.py", 1, "failed", (), None)
+    record.exc_text = RAW_TRACEBACK
+
+    assert_clean(str(getattr(record, "exc_text", "")))
+
+
+def test_bytes_exc_text_write_is_redacted(redaction):
+    record = logging.getLogRecordFactory()("autorca.p2.bytes", 40, "p.py", 1, "failed", (), None)
+
+    record.__dict__["exc_text"] = b"raw " + AWS_KEY.encode()
+
+    stored = record.__dict__["exc_text"]
+    assert isinstance(stored, bytes), "نوع القيمة لازم يفضل bytes"
+    assert_clean(stored.decode("utf-8", "replace"))
+
+
+def test_guarded_foreign_class_keeps_isinstance_and_pickle(redaction):
+    logging.setLogRecordFactory(lambda *a, **k: VendorRecord(*a, **k))
+    install_log_redaction()
+
+    record = logging.getLogRecordFactory()("autorca.p2.pickle", 40, "p.py", 1, "failed", (), None)
+    record.exc_text = RAW_TRACEBACK
+
+    assert isinstance(record, VendorRecord)
+    assert type(record) is not VendorRecord, "الصنف المحروس هو اللي بيمسك الإسناد بالسمة"
+    assert record.vendor_field == "v1"
+
+    restored = pickle.loads(pickle.dumps(record))
+    assert isinstance(restored, VendorRecord)
+    assert_clean(str(vars(restored)))
+
+
+def test_record_never_passing_through_auto_rca_is_outside_the_guard(redaction):
+    """
+    حدّ معروف: سجل مكتبة تانية اتعمل واتكتب عليه قبل ما يعدّي على الـfactory أو
+    على فلتر مثبت، مابنشوفهوش أصلاً. نفس نمط اختبار factory اللي بيتثبت بعدنا.
+    """
+    record = VendorRecord("autorca.p2.outside", 40, "p.py", 1, "failed", (), None)
+    record.exc_text = RAW_TRACEBACK
+
+    assert AWS_KEY in str(vars(record)), "الحدّ ده لازم يفضل موثّق باختبار"

@@ -154,8 +154,12 @@ def test_foreign_factory_record_is_promoted_to_redaction_record(restore_logging,
     assert record.levelno == logging.WARNING
 
 
-def test_foreign_factory_subclass_is_not_replaced(restore_logging, capture_logger):
-    """subclass خاص بمكتبة تانية: صنفه وحقوله لازم يفضلوا زي ما هم."""
+def test_foreign_factory_subclass_keeps_its_behavior(restore_logging, capture_logger):
+    """
+    subclass خاص بمكتبة تانية: بياخد صنف فرعي محروس بيضيف property exc_text
+    (الحل الوحيد اللي بيمسك الإسناد بالسمة)، لكن الوراثة والحقول والسلوك
+    بتاع المكتبة التانية بيفضلوا زي ما هم.
+    """
 
     class VendorRecord(logging.LogRecord):
         def __init__(self, *args, **kwargs):
@@ -176,8 +180,9 @@ def test_foreign_factory_subclass_is_not_replaced(restore_logging, capture_logge
         logger.exception("failed with %s", AWS_KEY)
 
     record = handler.records[0]
-    assert type(record) is VendorRecord, "مش من حقنا نغيّر صنف سجل مكتبة تانية"
-    assert record.vendor_trace == "vendor-1"
+    assert isinstance(record, VendorRecord), "الوراثة لازم تفضل، عشان isinstance يشتغل"
+    assert type(record) is not VendorRecord, "الصنف المحروس بيضيف property للـexc_text"
+    assert record.vendor_trace == "vendor-1", "حقول المكتبة التانية زي ما هي"
     assert_no_secret(handler.text, AWS_KEY)
     assert "Traceback (most recent call last)" in handler.text
 
