@@ -48,6 +48,7 @@ from access import (
     ResourceTooLarge,
 )
 from access.platform import ensure_supported_platform
+from collectors.file_collector import FileCollector, FileCollectorError
 from collectors.git_collector import (
     GitCollector,
     GitCollectorError,
@@ -327,12 +328,9 @@ def _read_source(policy: AccessPolicy, requested: str) -> str:
     """
     authorized = policy.open_text(requested)
     try:
-        content = authorized.content
+        return FileCollector.collect(authorized)
     finally:
         os.close(authorized.fd)
-    if not content.strip():
-        raise AnalysisRequestError("The source file is empty.")
-    return content
 
 
 def _analysis_id() -> str:
@@ -624,6 +622,8 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             incident = _incident_id()
             LOG.warning("file too large incident=%s reason=%s", incident, exc.reason)
             self._send_json({"error": str(exc)}, 413)
+        except FileCollectorError:
+            self._send_json({"error": "The source file is empty."}, 400)
         except (json.JSONDecodeError, AnalysisRequestError) as exc:
             self._send_json({"error": redact_text(str(exc))}, 400)
         except Exception:  # noqa: BLE001 - the UI needs one clear message

@@ -17,7 +17,9 @@ PEM_KEY = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234567890\n-----END
 
 
 def _base_argv(*extra: str) -> list[str]:
-    return ["analyze", "--repo", "/tmp/autorca-does-not-exist", "--environment", "local", *extra]
+    # مجلد حقيقي: من 5C لازم --repo يكون جذرًا موجودًا، والاختبارات دي
+    # بتستبدل GitCollector فمش محتاجة مستودعًا فعليًا.
+    return ["analyze", "--repo", "/tmp", "--environment", "local", *extra]
 
 
 def test_invalid_commit_value_is_redacted_in_stderr(capsys):
@@ -45,7 +47,7 @@ def test_git_collector_error_is_redacted(capsys, monkeypatch):
 
 
 def test_collection_error_with_chained_cause_is_redacted(capsys, monkeypatch):
-    def boom(args, git_collector):
+    def boom(args, git_collector, policy):
         try:
             raise ValueError(f"inner failure with {AWS_KEY}")
         except ValueError as exc:

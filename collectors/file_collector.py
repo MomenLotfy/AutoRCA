@@ -1,10 +1,10 @@
 """
 collectors/file_collector.py
 -----------------------------------------------------------------------------
-Collector بسيط — بيقرأ نص خام (traceback, docker output, ci log) من ملف
-حقيقي على القرص. الغرض منه: في غياب اتصال حي بـ GitHub Actions API (غير
-متاح في بيئة التنفيذ الحالية)، المستخدم يقدر يحفظ الـ log كملف نصي حقيقي
-(انسخه من الـ CI الفعلي بتاعه) ويشغّل AutoRCA عليه.
+Collector بسيط — بياخد ملفًا **مفوّضًا** من طبقة الوصول (`AuthorizedFile`)
+ويرجّع نصه. مش بياخد مسار، ومش بيفتح أي حاجة بنفسه: النص اللي بيرجّعه هو
+اللي اتقرأ من نفس الـfd اللي اتعمل عليه الفحص في `AccessPolicy`، فالملف ما
+بيتفتحش مرتين، ومفيش نافذة TOCTOU بين الفحص والقراءة.
 
 هذا Collector لا يخترع أو يعدّل أي محتوى — بيرجّع النص كما هو حرفيًا.
 -----------------------------------------------------------------------------
@@ -12,7 +12,7 @@ Collector بسيط — بيقرأ نص خام (traceback, docker output, ci log)
 
 from __future__ import annotations
 
-from pathlib import Path
+from access import AuthorizedFile
 
 
 class FileCollectorError(RuntimeError):
@@ -21,14 +21,12 @@ class FileCollectorError(RuntimeError):
 
 class FileCollector:
     @staticmethod
-    def collect(file_path: str) -> str:
-        path = Path(file_path)
-        if not path.exists():
-            raise FileCollectorError(f"الملف غير موجود: {path}")
-        if not path.is_file():
-            raise FileCollectorError(f"المسار ليس ملفًا: {path}")
-
-        content = path.read_text(encoding="utf-8", errors="replace")
+    def collect(authorized: AuthorizedFile) -> str:
+        """
+        بيرجّع نص الملف المفوّض. يرمي `FileCollectorError` لو الملف فاضي
+        (نفس السلوك القديم، بس من غير أي مسار في الرسالة).
+        """
+        content = authorized.content
         if not content.strip():
-            raise FileCollectorError(f"الملف فاضي: {path}")
+            raise FileCollectorError("The source file is empty.")
         return content
