@@ -36,6 +36,7 @@ from collectors.git_collector import (
     validate_commit_ref,
 )
 from pipeline import AnalysisPipeline, PipelineInput
+from redaction import install_log_filter, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
@@ -47,6 +48,16 @@ DEFAULT_TAXONOMY = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 class CLIError(RuntimeError):
     pass
+
+
+def _print_error(message: str) -> None:
+    """
+    رسالة خطأ على stderr بعد تنقية مركزية.
+
+    نفس محرك التنقية اللي بيستخدمه web_app — مش نسخة أضعف للـCLI، عشان أي
+    سر جاي في نص استثناء (حتى لو متسلسل) ما يوصلش للطرفية أو للسجلات.
+    """
+    print(redact_text(message), file=sys.stderr)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -81,7 +92,7 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector) -> di
             # مدخل غير صالح مش "تحذير ونتخطى" — لازم يفشل بخطأ واضح.
             raise CLIError(f"قيمة --commit غير صالحة: {e}") from e
         except GitCollectorError as e:
-            print(f"[warn] git diff collection skipped: {e}", file=sys.stderr)
+            _print_error(f"[warn] git diff collection skipped: {e}")
 
     if args.traceback:
         sources["traceback"] = FileCollector.collect(args.traceback)
@@ -104,19 +115,19 @@ def run_analyze(args: argparse.Namespace) -> int:
         try:
             args.commit = validate_commit_ref(args.commit)
         except GitRefValidationError as e:
-            print(f"[error] قيمة --commit غير صالحة: {e}", file=sys.stderr)
+            _print_error(f"[error] قيمة --commit غير صالحة: {e}")
             return 1
 
     try:
         git_collector = GitCollector(args.repo)
     except GitCollectorError as e:
-        print(f"[error] {e}", file=sys.stderr)
+        _print_error(f"[error] {e}")
         return 1
 
     try:
         sources = collect_sources(args, git_collector)
     except (CLIError, FileCollectorError) as e:
-        print(f"[error] {e}", file=sys.stderr)
+        _print_error(f"[error] {e}")
         return 1
 
     try:
@@ -137,7 +148,7 @@ def run_analyze(args: argparse.Namespace) -> int:
 
     if args.llm:
         if result.selected is None:
-            print("[error] No root cause identified; LLM was not called.", file=sys.stderr)
+            _print_error("[error] No root cause identified; LLM was not called.")
             return 2
         try:
             builder = RCARequestBuilder(
@@ -168,10 +179,10 @@ def run_analyze(args: argparse.Namespace) -> int:
                 OpenAICompatibleLLMClient()
             ).generate_validated(request)
         except LLMClientError as e:
-            print(f"[error] {e}", file=sys.stderr)
+            _print_error(f"[error] {e}")
             return 1
         except Exception as e:
-            print(f"[error] LLM result rejected by FinalRCAValidator: {e}", file=sys.stderr)
+            _print_error(f"[error] LLM result rejected by FinalRCAValidator: {e}")
             return 1
         print(json.dumps(final_rca, ensure_ascii=False, indent=2))
         return 0
@@ -194,6 +205,7 @@ def _timestamp_id() -> str:
 
 
 def main(argv=None) -> int:
+    install_log_filter()
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 

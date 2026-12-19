@@ -12,6 +12,7 @@ import jsonschema
 from rca_request.rca_request_builder import RCARequest
 from llm.client import LLMClientError
 from llm.prompts import build_messages
+from redaction import redact_text
 
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "final_rca.schema.json"
 
@@ -55,9 +56,18 @@ class OpenAICompatibleLLMClient:
     def generate(self, request: RCARequest) -> Dict[str, Any]:
         request_payload = request.to_dict()
         self._validate_request(request_payload)
+        # حد التنقية الرابع (الأخير): الرسائل الفعلية قبل التسلسل والإرسال،
+        # عشان مفيش سر يخرج من العملية حتى لو الطلب اتبنى برة الخدمة.
+        messages = [
+            {
+                "role": message.get("role", "user"),
+                "content": redact_text(message.get("content", "")),
+            }
+            for message in build_messages(request)
+        ]
         body = {
             "model": self._model,
-            "messages": build_messages(request),
+            "messages": messages,
             "response_format": {"type": "json_object"},
         }
         encoded_body = json.dumps(body, ensure_ascii=False).encode("utf-8")

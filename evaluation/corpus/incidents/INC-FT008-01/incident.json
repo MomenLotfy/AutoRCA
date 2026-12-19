@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT008-01",
+  "description": "خطوة CI محتاجة سر API_KEY مش معرّف في إعدادات الـrepository.",
+  "environment": "staging",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT008 (missing_secret) planned. السر مش متغير بيئة وقت تشغيل (ده فرق حقيقي عن FT001)، ومفيش قاعدة له، فالمتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft008"
+  ]
+}

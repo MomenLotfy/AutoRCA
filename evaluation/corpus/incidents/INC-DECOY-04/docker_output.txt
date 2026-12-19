@@ -1,0 +1,4 @@
+api-1  | WARN  Error: listen EADDRINUSE: address already in use :::8080
+api-1  | WARN  retrying on 8081
+api-1  | INFO  listening on 8081
+api-1  | INFO  service healthy

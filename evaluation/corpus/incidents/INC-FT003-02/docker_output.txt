@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/app/server.py", line 44, in <module>
+    port = 5432
+  File "/app/server.py", line 45, in <module>
+    sock.bind(("0.0.0.0", port))
+OSError: [Errno 98] Address already in use
