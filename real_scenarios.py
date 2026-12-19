@@ -89,6 +89,12 @@ def _log_stage(scenario: str, stage: str, value: object) -> None:
     )
 
 
+def _collector(repo) -> GitCollector:
+    """GitCollector على دليل مفوّض: السيناريو بيعمل مستودعه بنفسه تحت root واحد."""
+    policy = AccessPolicy.from_roots([str(Path(repo).parent)], max_bytes=8 * 1024 * 1024)
+    return GitCollector(policy.open_dir(str(repo)))
+
+
 def create_missing_env_scenario(root: Path) -> ScenarioArtifacts:
     repo = root / "missing-env-repo"
     _init_repo(repo)
@@ -107,7 +113,7 @@ def create_missing_env_scenario(root: Path) -> ScenarioArtifacts:
     environment.pop("PORT", None)
     traceback = root / "missing-env-traceback.txt"
     _run_real_app(app, traceback, env=environment)
-    git = GitCollector(str(repo))
+    git = _collector(repo)
     return ScenarioArtifacts(
         name="Missing Environment Variable",
         command=[sys.executable, str(app)],
@@ -132,7 +138,7 @@ def create_missing_dependency_scenario(root: Path) -> ScenarioArtifacts:
     _git(repo, "commit", "-q", "-m", "Add application dependency")
     traceback = root / "missing-dependency-traceback.txt"
     _run_real_app(app, traceback)
-    git = GitCollector(str(repo))
+    git = _collector(repo)
     return ScenarioArtifacts(
         name="Missing Dependency",
         command=[sys.executable, str(app)],
@@ -177,7 +183,7 @@ def create_port_conflict_scenario(root: Path) -> ScenarioArtifacts:
     )
     if completed.returncode == 0:
         raise RuntimeError("Expected the second real server process to fail.")
-    git = GitCollector(str(repo))
+    git = _collector(repo)
     return ScenarioArtifacts(
         name="Port Conflict",
         command=[sys.executable, str(app), str(port)],
@@ -207,7 +213,7 @@ def analyze_artifacts(
         str(Path(artifacts.source_file).parent),
     })
     with AccessPolicy.from_roots(roots, max_bytes=8 * 1024 * 1024) as policy:
-        git = GitCollector(str(artifacts.repository))
+        git = _collector(artifacts.repository)
         diff = git.collect_diff(commit=artifacts.commit_sha)
         authorized = policy.open_text(str(artifacts.source_file))
         try:

@@ -52,33 +52,39 @@ def real_git_repo(tmp_path) -> Path:
 
 
 def test_git_collector_returns_real_diff_for_last_commit(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     diff = collector.collect_diff()
     assert "-PORT=8000" in diff
     assert "diff --git" in diff
 
 
 def test_git_collector_returns_real_diff_for_specific_commit(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     commit_sha = collector.resolve_commit_sha("HEAD")
     diff = collector.collect_diff(commit=commit_sha)
     assert "-PORT=8000" in diff
 
 
 def test_git_collector_rejects_invalid_repo_path(tmp_path):
-    with pytest.raises(GitCollectorError, match="غير موجود"):
-        GitCollector(str(tmp_path / "does-not-exist"))
+    # المسار الغائب بيترفض في طبقة الوصول قبل ما الـcollector يتعمل.
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(AccessDenied):
+            policy.open_dir(str(tmp_path / "does-not-exist"))
 
 
 def test_git_collector_rejects_non_git_directory(tmp_path):
     plain_dir = tmp_path / "not_a_repo"
     plain_dir.mkdir()
-    with pytest.raises(GitCollectorError, match="ليس git repository"):
-        GitCollector(str(plain_dir))
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(GitCollectorError):
+            GitCollector(policy.open_dir(str(plain_dir)))
 
 
 def test_git_collector_resolve_commit_and_branch(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     sha = collector.resolve_commit_sha()
     assert len(sha) == 40  # SHA-1 كامل حقيقي من git، مش placeholder
     branch = collector.resolve_branch()

@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from access import AccessPolicy
 from collectors import git_collector
 from collectors.git_collector import GitCollector, GitCollectorError, GitRefValidationError
 
@@ -30,6 +31,12 @@ def _git(repo_path: Path, *args: str) -> str:
     result = subprocess.run(["git", "-C", str(repo_path), *args], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return result.stdout
+
+
+def _collector(path, *, env=None) -> GitCollector:
+    """GitCollector على دليل مفوّض من طبقة الوصول (عقد 5D)."""
+    policy = AccessPolicy.from_roots([str(Path(path).parent)], max_bytes=8 * 1024 * 1024)
+    return GitCollector(policy.open_dir(str(path)), env=env)
 
 
 @pytest.fixture()
@@ -69,19 +76,26 @@ def captured_argv(monkeypatch):
 
 
 def test_default_diff_uses_no_ext_diff_and_no_textconv(real_git_repo, captured_argv):
-    GitCollector(str(real_git_repo)).collect_diff()
+    collector = _collector(real_git_repo)
+    # الباني نفسه بيشغّل rev-parse للتحقق من هوية المستودع؛ بنقيس أمر الـdiff لوحده.
+    captured_argv.clear()
+
+    collector.collect_diff()
 
     assert len(captured_argv) == 1
     argv = captured_argv[0]
-    assert argv[:3] == ["git", "-C", str(real_git_repo)]
-    assert argv[3] == "diff"
+    assert argv[0] == "git"
+    # من 5D: مفيش -C — الـcwd مثبّت على fd المستودع، والإعدادات مقفولة.
+    assert "-C" not in argv
+    assert argv[1:5] == ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    assert argv[5] == "diff"
     assert "--no-ext-diff" in argv
     assert "--no-textconv" in argv
     assert argv[-2:] == ["HEAD~1", "HEAD"]
 
 
 def test_commit_diff_still_uses_no_ext_diff_and_no_textconv(real_git_repo, captured_argv):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     sha = collector.resolve_commit_sha("HEAD")
     captured_argv.clear()
 
@@ -104,7 +118,7 @@ def test_default_diff_ignores_an_external_diff_driver(real_git_repo, tmp_path):
     assert marker.exists(), "الـ driver مكانش هيتنفّذ أصلًا، فالاختبار مش بيثبت حاجة"
 
     marker.unlink()
-    diff = GitCollector(str(real_git_repo)).collect_diff()
+    diff = _collector(real_git_repo).collect_diff()
 
     assert "-PORT=8000" in diff
     assert not marker.exists(), "external diff driver اتنفّذ رغم --no-ext-diff"
@@ -119,7 +133,7 @@ def test_default_diff_ignores_textconv(real_git_repo, tmp_path):
     assert marker.exists(), "textconv مكانش هيتنفّذ أصلًا، فالاختبار مش بيثبت حاجة"
 
     marker.unlink()
-    GitCollector(str(real_git_repo)).collect_diff()
+    _collector(real_git_repo).collect_diff()
 
     assert not marker.exists(), "textconv اتنفّذ رغم --no-textconv"
 
@@ -131,7 +145,8 @@ def test_default_diff_ignores_textconv(real_git_repo, tmp_path):
 
 @pytest.mark.parametrize("value", ["", " ", "   ", "\t", "\n", " \t\n "])
 def test_empty_or_whitespace_commit_is_rejected(real_git_repo, value, captured_argv):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
+    captured_argv.clear()
 
     with pytest.raises(GitRefValidationError):
         collector.collect_diff(commit=value)
@@ -141,7 +156,8 @@ def test_empty_or_whitespace_commit_is_rejected(real_git_repo, value, captured_a
 
 @pytest.mark.parametrize("value", [123, 0, True, False, 1.5, [], ["HEAD"], {}, {"a": 1}])
 def test_non_string_commit_is_rejected(real_git_repo, value, captured_argv):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
+    captured_argv.clear()
 
     with pytest.raises(GitRefValidationError):
         collector.collect_diff(commit=value)
@@ -150,12 +166,12 @@ def test_non_string_commit_is_rejected(real_git_repo, value, captured_argv):
 
 
 def test_none_still_uses_the_default_diff(real_git_repo):
-    diff = GitCollector(str(real_git_repo)).collect_diff(commit=None)
+    diff = _collector(real_git_repo).collect_diff(commit=None)
     assert "-PORT=8000" in diff
 
 
 def test_valid_commit_still_works(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     sha = collector.resolve_commit_sha("HEAD")
     diff = collector.collect_diff(commit=sha)
     assert "-PORT=8000" in diff
@@ -163,13 +179,13 @@ def test_valid_commit_still_works(real_git_repo):
 
 
 def test_valid_ref_forms_still_work(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     for ref in ("HEAD", "HEAD~1", collector.resolve_branch()):
         assert "diff --git" in collector.collect_diff(commit=ref)
 
 
 def test_unknown_commit_is_still_a_plain_collector_error(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    collector = _collector(real_git_repo)
     with pytest.raises(GitCollectorError) as error:
         collector.collect_diff(commit="0" * 40)
     assert not isinstance(error.value, GitRefValidationError)
