@@ -33,11 +33,15 @@ redaction/logging_filter.py
 - السجلات اللي جاية من factory تالت متثبت قبلنا.
 
 غير المضمون (كل بند هنا متحقق منه بمخرج فعلي، ومكتوب عشان ما يتحسبش ضمانة):
-- رسالة غير نصية: dict وlist وtuple وset وbytes وbytearray بتتنقّى بنفس النوع
-  (dict يفضل dict، bytes يفضل bytes)، والحاويات المتداخلة لأي عمق بتتنقّى،
-  وsubclasses زي OrderedDict بترجع بنوعها، والنص المنسّق النهائي بيتنقّى كمان
-  في getMessage كخط دفاع أخير. أي كائن تاني (صنف مخصص، Decimal، كائن ORM)
-  بيتساب زي ما هو في القاموس، واللي بيتنقّى هو نصه المنسّق في getMessage.
+- رسالة غير نصية: الحاويات بتتنقّى عن طريق ABCs (Mapping وSequence وSet)،
+  فبتغطي dict وlist وtuple وnamedtuple وset وfrozenset وOrderedDict
+  وMappingProxyType، وبتتنقّى لأي عمق، وبترجع بنوعها. المراجع الدائرية
+  (حاوية جواها نفسها أو a↔b) بترجع علامة نصية بدل الكائن الخام، والحاويات
+  اللي بترمي أثناء التكرار بترجع علامة آمنة بدل ما الاستثناء يوصل للمتصل.
+  النص المنسّق النهائي بيتنقّى كمان في getMessage كخط دفاع أخير.
+  اللي لسه مش مغطى: كائن مخصص مش حاوية (Decimal، كائن ORM) بيتساب زي ما هو
+  في القاموس، واللي بيتنقّى هو نصه المنسّق في getMessage؛ وحاوية نوعها غريب
+  وإعادة بنائها فشلت بترجع حاوية مدمجة من نفس العائلة (dict/list/set).
 - حقول extra: أي مفتاح مش من حقول LogRecord القياسية بيتنقّى وقت الكتابة على
   القاموس، بنفس نوعه (str/bytes/bytearray/dict/list/tuple/set وsubclasses).
   القيمة اللي نوعها كائن مخصص بتتساب زي ما هي في القاموس، ففورماتير بيقرأها
@@ -100,6 +104,7 @@ from __future__ import annotations
 
 import logging
 import traceback
+from collections.abc import Mapping, Sequence, Set
 from typing import Any, Optional
 
 from redaction.redactor import Redactor, default_redactor
@@ -114,22 +119,68 @@ _EXC_TEXT_CACHE = "_autorca_exc_text"
 _ACTIVE_REDACTOR: Redactor = default_redactor()
 
 
-def _clean_value(value, seen: Optional[set] = None):
-    """
-    ينقّي قيمة ويحافظ على نوعها.
+_CYCLE_PLACEHOLDER = "[REDACTED:CIRCULAR_REFERENCE]"
+_UNCLEANABLE_PLACEHOLDER = "[REDACTED:UNREADABLE_VALUE]"
 
-    النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما
-    كانوا، عشان قيمة bytes خام ماتعدّيش من غير تنقية.
 
-    الحاويات (dict/list/tuple/set/frozenset) وsubclasses بتاعتها زي
-    OrderedDict بتتبني من جديد بنفس النوع بعد تنقية المفاتيح والقيم. مفيش حد
-    للعمق: الحاويات المتداخلة لأي مستوى بتتنقّى، والحماية من المراجع الدائرية
-    (حاوية جواها نفسها) بـseen على مستوى الهوية، فمفيش recursion لا نهائي.
-    لو إعادة بناء subclass فشلت، بترجع حاوية مدمجة متنقّية (dict/list) بدل
-    القيمة الخام، عشان السر مايفضلش في المخرج.
+def _rebuild_mapping(original, cleaned: dict):
+    """يعيد بناء Mapping بنفس نوعه من غير ما يلمس الكائن الأصلي."""
+    if type(original) is dict:
+        return cleaned
+    try:
+        return type(original)(cleaned)
+    except Exception:
+        pass
+    try:
+        rebuilt = original.copy()
+        if rebuilt is original:
+            raise TypeError("copy() رجّع نفس الكائن")
+        rebuilt.clear()
+        rebuilt.update(cleaned)
+        return rebuilt
+    except Exception:
+        return cleaned
 
-    أي نوع تاني (كائن مخصص) بيرجع زي ما هو — مفيش تحويل نوع صامت.
-    """
+
+def _rebuild_tuple(original, items: list):
+    """يعيد بناء tuple/namedtuple بنفس النوع."""
+    if type(original) is tuple:
+        return tuple(items)
+    if hasattr(original, "_fields"):
+        try:
+            return type(original)(*items)
+        except Exception:
+            return tuple(items)
+    try:
+        return type(original)(items)
+    except Exception:
+        return tuple(items)
+
+
+def _rebuild_sequence(original, items: list):
+    """يعيد بناء Sequence/list subclass بنفس النوع."""
+    if type(original) is list:
+        return items
+    try:
+        return type(original)(items)
+    except Exception:
+        return items
+
+
+def _rebuild_set(original, items: list):
+    """يعيد بناء set/frozenset وsubclasses بنفس النوع."""
+    kind = type(original)
+    if kind is set:
+        return set(items)
+    if kind is frozenset:
+        return frozenset(items)
+    try:
+        return kind(items)
+    except Exception:
+        return set(items)
+
+
+def _clean_value_inner(value, seen):
     if isinstance(value, str):
         return _ACTIVE_REDACTOR.redact_text(value)
     if isinstance(value, bytes):
@@ -138,56 +189,60 @@ def _clean_value(value, seen: Optional[set] = None):
         decoded = bytes(value).decode("utf-8", "replace")
         return bytearray(_ACTIVE_REDACTOR.redact_text(decoded).encode("utf-8"))
 
-    if isinstance(value, dict):
-        if seen is None:
-            seen = set()
-        if id(value) in seen:
-            return value
-        seen.add(id(value))
-        try:
+    if not isinstance(value, (Mapping, tuple, Sequence, Set, frozenset)):
+        return value
+
+    if id(value) in seen:
+        # مرجع دائري: مفيش نسخة آمنة من غير recursion، فبنحط علامة بدل
+        # ما نرجّع الكائن الخام (اللي كان بيسرّب).
+        return _CYCLE_PLACEHOLDER
+
+    seen.add(id(value))
+    try:
+        if isinstance(value, Mapping):
             cleaned = {
                 _clean_value(key, seen): _clean_value(item, seen)
                 for key, item in value.items()
             }
-        finally:
-            seen.discard(id(value))
-        if type(value) is dict:
-            return cleaned
-        try:
-            rebuilt = value.copy()
-            rebuilt.clear()
-            rebuilt.update(cleaned)
-            return rebuilt
-        except Exception:
-            return cleaned
+            return _rebuild_mapping(value, cleaned)
+        if isinstance(value, tuple):
+            return _rebuild_tuple(value, [_clean_value(item, seen) for item in value])
+        if isinstance(value, (list, Sequence)):
+            return _rebuild_sequence(value, [_clean_value(item, seen) for item in value])
+        return _rebuild_set(value, [_clean_value(item, seen) for item in value])
+    finally:
+        seen.discard(id(value))
 
-    if isinstance(value, (list, tuple, set, frozenset)):
-        if seen is None:
-            seen = set()
-        if id(value) in seen:
-            return value
-        seen.add(id(value))
-        try:
-            cleaned_items = [_clean_value(item, seen) for item in value]
-        finally:
-            seen.discard(id(value))
-        if type(value) is list:
-            return cleaned_items
-        if type(value) is tuple:
-            return tuple(cleaned_items)
-        if type(value) is set:
-            return set(cleaned_items)
-        if type(value) is frozenset:
-            return frozenset(cleaned_items)
-        try:
-            rebuilt = value.copy()
-            rebuilt.clear()
-            rebuilt.extend(cleaned_items)
-            return rebuilt
-        except Exception:
-            return cleaned_items
 
-    return value
+def _clean_value(value, seen: Optional[set] = None):
+    """
+    ينقّي قيمة ويحافظ على نوعها، ومايلمسش كائن المتصل، ومايرميش استثناء.
+
+    النص هو الحالة العادية. bytes/bytearray بيتفكّوا، يتنقّوا، ويرجعوا زي ما
+    كانوا، عشان قيمة bytes خام ماتعدّيش من غير تنقية.
+
+    الحاويات بتتغطى عن طريق ABCs مش isinstance على الأنواع المدمجة بس:
+    `Mapping` (فـMappingProxyType وOrderedDict وdefaultdict مغطاة)،
+    `tuple` وnamedtuple، `Sequence` و`Set`. كل حاوية بتتبني **من جديد**
+    بنفس النوع، والكائن الأصلي مايتلمسش ولا بيتعمل عليه clear/update.
+
+    المراجع الدائرية (حاوية جواها نفسها، أو a↔b) بترجع علامة
+    _CYCLE_PLACEHOLDER بدل الكائن الخام: مفيش نسخة آمنة من غير recursion،
+    والرجوع بالخام كان بيسرّب السر.
+
+    أي استثناء من التكرار أو إعادة البناء بيتلقط ويرجع
+    _UNCLEANABLE_PLACEHOLDER، لأن logging مايرميش استثناء من استدعاء تسجيل.
+
+    اللي لسه مش مغطى (موثّق في TD-007): كائن مخصص مش حاوية (زي كائن ORM أو
+    Decimal) بيرجع زي ما هو؛ حاوية نوعها غريب وإعادة بنائها فشلت بترجع حاوية
+    مدمجة من نفس العائلة (dict/list/set) بدل نوعها.
+    """
+    if seen is None:
+        seen = set()
+    try:
+        return _clean_value_inner(value, seen)
+    except Exception:
+        return _UNCLEANABLE_PLACEHOLDER
 
 
 def _clean_exc_text_value(value):
