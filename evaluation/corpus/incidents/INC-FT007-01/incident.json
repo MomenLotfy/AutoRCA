@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT007-01",
+  "description": "بعد النشر، الـhealth check فشل والـrollout وقف.",
+  "environment": "production",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT007 (health_check_failure) planned. رسالة connection refused على /healthz مش تعارض منفذ ولا متغير بيئة، فالمتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft007"
+  ]
+}

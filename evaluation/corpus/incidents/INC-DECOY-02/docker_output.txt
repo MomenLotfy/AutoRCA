@@ -1,0 +1,10 @@
+ci-test-1  | ============================= test session starts ==============================
+ci-test-1  | collected 42 items
+ci-test-1  | tests/test_config.py::test_missing_env_raises_keyerror PASSED            [ 12%]
+ci-test-1  | ---------- Captured log call ----------
+ci-test-1  | WARNING  app.config:config.py:31 required env var missing
+ci-test-1  | Traceback (most recent call last):
+ci-test-1  |   File "/app/app/config.py", line 34, in require
+ci-test-1  |     return os.environ[name]
+ci-test-1  | KeyError: 'SMTP_HOST'
+ci-test-1  | ============================== 42 passed in 3.11s ==============================

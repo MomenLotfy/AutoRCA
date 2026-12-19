@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT006-01",
+  "description": "اختبارات CI فشلت لأن الـAPI رجّع 500 بدل 201، مفيش أي خطأ اعتماد أو إعداد.",
+  "environment": "local",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT006 (test_failure) planned. الفشل منطقي في التطبيق نفسه، ومفيش أي دليل على نوع مدعوم، فالمتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft006"
+  ]
+}

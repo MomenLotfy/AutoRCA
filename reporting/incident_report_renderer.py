@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 
 from engine.rule_engine import Hypothesis
 from pipeline import PipelineResult
+from redaction import redact_text
 
 _SOURCE_LABELS = {
     "traceback": "Application traceback",
@@ -43,14 +44,16 @@ class IncidentReportRenderer:
         confidence: Optional[float] = None,
     ) -> str:
         if result.selected is None:
-            return self._render_no_root_cause(result)
+            return redact_text(self._render_no_root_cause(result))
 
         evidence_by_id = {e["id"]: e for e in result.evidence_list}
-        return self._render_selected(
-            result.selected,
-            evidence_by_id=evidence_by_id,
-            commit_sha=commit_sha,
-            confidence=confidence,
+        return redact_text(
+            self._render_selected(
+                result.selected,
+                evidence_by_id=evidence_by_id,
+                commit_sha=commit_sha,
+                confidence=confidence,
+            )
         )
 
     def _render_no_root_cause(self, result: PipelineResult) -> str:

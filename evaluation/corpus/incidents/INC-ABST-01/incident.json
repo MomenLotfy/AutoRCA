@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-ABST-01",
+  "description": "سجل وصول nginx عادي فيه طلبات ناجحة بس، مفيش أي خطأ.",
+  "environment": "production",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "مفيش أي إشارة عطل في المصدر. الامتناع هنا هو الإجابة الصحيحة، ومفيش دليل المفروض يتستخرج.",
+  "tags": [
+    "genuine_abstention",
+    "no_evidence"
+  ]
+}

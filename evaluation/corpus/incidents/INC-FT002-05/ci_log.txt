@@ -1,0 +1,5 @@
+Run python -m pytest -q
+2026-02-03T11:02:44.901Z  Traceback (most recent call last):
+2026-02-03T11:02:44.901Z    File "/opt/hostedtoolcache/Python/3.11.9/x64/lib/python3.11/site-packages/_pytest/config/__init__.py", line 12, in <module>
+2026-02-03T11:02:44.901Z  ModuleNotFoundError: No module named 'pytest_cov'
+2026-02-03T11:02:44.902Z  Error: Process completed with exit code 1.

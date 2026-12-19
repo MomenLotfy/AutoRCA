@@ -12,6 +12,7 @@ from engine.scoring_engine import ScoringEngine
 from evidence.evidence_builder import EvidenceBuilder, EvidenceIdGenerator
 from extractors.base import ExtractionContext, ObservationIdGenerator, Observation
 from extractors.registry import registry
+from redaction import redact_text
 
 import extractors.missing_env_extractor  # noqa: F401
 import extractors.missing_dependency_extractor  # noqa: F401
@@ -99,9 +100,12 @@ class AnalysisPipeline:
 
         for source_name, raw_content in pipeline_input.sources.items():
             extractor_classes = registry.get_extractor_classes_for_source(source_name)
+            # حد التنقية الأول: المصادر كلها تتنقى بعد الجمع وقبل أي استخلاص
+            # أو بناء أدلة، فكل ما بعد هذه النقطة (أدلة، تقرير، حمولة LLM)
+            # بيشتغل على نص منقّى أصلًا.
             context = ExtractionContext(
                 analysis_id=pipeline_input.analysis_id,
-                raw_content=raw_content,
+                raw_content=redact_text(raw_content),
                 id_generator=id_generator,
             )
             for extractor_cls in extractor_classes:

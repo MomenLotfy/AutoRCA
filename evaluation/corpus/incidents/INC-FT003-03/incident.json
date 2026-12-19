@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-03",
+  "description": "خدمة على 127.0.0.1:3000 بترفض الإقلاع لأن المنفذ محجوز.",
+  "environment": "local",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "شكل العنوان الكامل (host:port) بدل :::port، وده بيختبر إن استخراج رقم المنفذ مش معتمد على صيغة واحدة.",
+  "tags": [
+    "supported",
+    "ft003",
+    "variant"
+  ]
+}

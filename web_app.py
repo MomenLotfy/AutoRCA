@@ -23,6 +23,7 @@ from collectors.git_collector import (
 )
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
 from pipeline import AnalysisPipeline, PipelineInput
+from redaction import install_log_filter, redact_structure, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -182,6 +183,14 @@ def resolve_commit_field(payload: dict) -> Optional[str]:
 
 
 def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> dict:
+    """
+    حد التنقية الخامس: أي رد بيرجع من الـ API بيتنقى قبل ما يتسلسل، حتى لو
+    سر وصل من مصدر لم يمر على تنقية المصادر (أو أعاده الموديل في الشرح).
+    """
+    return redact_structure(_analyze_incident(payload, settings))
+
+
+def _analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> dict:
     settings = settings or AutoRCAHandler.settings
 
     repo = str(payload.get("repo", "")).strip()
@@ -368,9 +377,9 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             result = analyze_incident(payload, settings)
             self._send_json(result, 200)
         except (json.JSONDecodeError, AnalysisRequestError) as exc:
-            self._send_json({"error": str(exc)}, 400)
+            self._send_json({"error": redact_text(str(exc))}, 400)
         except Exception as exc:  # noqa: BLE001 - the UI needs one clear message
-            self._send_json({"error": f"Analysis failed: {exc}"}, 500)
+            self._send_json({"error": redact_text(f"Analysis failed: {exc}")}, 500)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -428,6 +437,8 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    # أي سجل يكتب من هنا ورايح بيتنقى قبل ما يوصل لأي output.
+    install_log_filter()
     settings = load_settings()
     if not settings.is_loopback and settings.token is None:
         print(
