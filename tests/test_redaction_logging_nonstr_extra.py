@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections import OrderedDict
+import types
+from collections import OrderedDict, namedtuple
 
 import pytest
 
@@ -294,10 +295,13 @@ def test_deeply_nested_containers_are_redacted(restore_logging, capture_logger):
     assert handler.record.__dict__["payload"]["a"]["b"]["c"]["d"]["e"]["f"] == REDACTED_AWS
 
 
-def test_self_referencing_container_does_not_recurse_forever(restore_logging, capture_logger):
-    """حاوية جواها نفسها: التنقية بتحماية الهوية بترجع من غير recursion لا نهائي."""
+def test_self_referencing_container_in_extra_is_not_leaked(restore_logging, capture_logger):
+    """
+    حاوية جواها نفسها، والفورماتير بيطبع الحقل نفسه (%(payload)s). الحارس
+    بيمنع الـrecursion، ولازم كمان مايرجّعش الكائن الخام.
+    """
     install_log_redaction()
-    handler = Capture("%(message)s")
+    handler = Capture("%(message)s|payload=%(payload)s")
     logger = capture_logger("autorca.n2.cycle", handler)
 
     payload = {"key": AWS_KEY}
@@ -305,7 +309,107 @@ def test_self_referencing_container_does_not_recurse_forever(restore_logging, ca
     logger.warning("cycle", extra={"payload": payload})
 
     assert_no_secret(handler.text, AWS_KEY)
-    assert handler.record.__dict__["payload"]["key"] == REDACTED_AWS
+    assert "[REDACTED:CIRCULAR_REFERENCE]" in handler.text
+
+
+def test_mutually_referencing_containers_are_not_leaked(restore_logging, capture_logger):
+    """a↔b: المرجع المتبادل بيتقفل بعلامة، والسر مايظهرش."""
+    install_log_redaction()
+    handler = Capture("%(message)s|payload=%(payload)s")
+    logger = capture_logger("autorca.n2.cycle2", handler)
+
+    a = {"key": AWS_KEY}
+    b = {"back": a}
+    a["forward"] = b
+    logger.warning("cycle", extra={"payload": a})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    assert "[REDACTED:CIRCULAR_REFERENCE]" in handler.text
+
+
+def test_mapping_proxy_values_are_redacted_and_keep_their_type(restore_logging, capture_logger):
+    """MappingProxyType مش dict، بس هو Mapping: لازم يتغطى ويفضل mappingproxy."""
+    install_log_redaction()
+    handler = Capture("%(message)s|ctx=%(context)s")
+    logger = capture_logger("autorca.n2.proxy", handler)
+
+    logger.warning("login ok", extra={"context": types.MappingProxyType({"token": AWS_KEY})})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    assert isinstance(handler.record.__dict__["context"], types.MappingProxyType)
+
+
+class ExplodingDict(dict):
+    def items(self):
+        raise RuntimeError("items() انفجرت")
+
+
+def test_container_that_raises_while_iterating_does_not_break_logging(restore_logging, capture_logger):
+    """
+    logging مايرميش استثناء من استدعاء تسجيل. لو الحاوية رمت أثناء التكرار،
+    السجل بيتكتب بقيمة آمنة بدل ما الاستثناء يوصل للمتصل.
+    """
+    install_log_redaction()
+    handler = Capture("%(message)s|payload=%(payload)s")
+    logger = capture_logger("autorca.n2.boom", handler)
+
+    logger.warning("login ok", extra={"payload": ExplodingDict(token=AWS_KEY)})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    assert "[REDACTED:UNREADABLE_VALUE]" in handler.text
+
+
+def test_namedtuple_keeps_its_type_and_fields(restore_logging, capture_logger):
+    """namedtuple: بيرجع بنفس النوع، فالفورماتير اللي بيقرأ record.payload.x يفضل شغال."""
+    install_log_redaction()
+    handler = Capture("%(message)s|payload=%(payload)s")
+    logger = capture_logger("autorca.n2.namedtuple", handler)
+
+    Point = namedtuple("Point", "x y")
+    logger.warning("login ok", extra={"payload": Point(AWS_KEY, 2)})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    cleaned = handler.record.__dict__["payload"]
+    assert isinstance(cleaned, Point)
+    assert cleaned.x == REDACTED_AWS
+    assert cleaned.y == 2
+
+
+class SecretSet(set):
+    pass
+
+
+def test_set_subclass_keeps_its_type(restore_logging, capture_logger):
+    install_log_redaction()
+    handler = Capture("%(message)s|payload=%(payload)s")
+    logger = capture_logger("autorca.n2.setsub", handler)
+
+    logger.warning("login ok", extra={"payload": SecretSet([AWS_KEY])})
+
+    assert_no_secret(handler.text, AWS_KEY)
+    cleaned = handler.record.__dict__["payload"]
+    assert isinstance(cleaned, SecretSet)
+
+
+class CopyReturnsSelf(dict):
+    def copy(self):
+        return self
+
+
+def test_caller_object_is_never_mutated(restore_logging, capture_logger):
+    """
+    كائن المتصل مايتلمسش: التنقية بتبني كائن جديد، حتى لو copy() بتاع الصنف
+    بيرجّع نفس الكائن.
+    """
+    install_log_redaction()
+    handler = Capture("%(message)s|payload=%(payload)s")
+    logger = capture_logger("autorca.n2.selfcopy", handler)
+
+    payload = CopyReturnsSelf(token=AWS_KEY)
+    logger.warning("login ok", extra={"payload": payload})
+
+    assert payload == {"token": AWS_KEY}, "كائن المتصل اتغيّر"
+    assert_no_secret(handler.text, AWS_KEY)
 
 
 def test_ordered_dict_values_are_redacted_and_keep_their_type(restore_logging, capture_logger):
