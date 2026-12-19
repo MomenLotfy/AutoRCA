@@ -14,9 +14,25 @@ import web_app
 from web_app import AutoRCAHandler
 
 
+TEST_TOKEN = "test-token-for-web-app"
+
+
 @pytest.fixture()
-def web_server():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), AutoRCAHandler)
+def web_server(tmp_path):
+    """خادم الاختبار بيضبط توكن وجذور مسموحة زي أي تشغيل حقيقي من 5B."""
+    handler = type(
+        "ScopedAutoRCAHandler",
+        (AutoRCAHandler,),
+        {
+            "settings": web_app.WebSettings(
+                host="127.0.0.1",
+                token=TEST_TOKEN,
+                allowed_roots=(tmp_path,),
+            ),
+            "limiter": web_app.RateLimiter(),
+        },
+    )
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -38,7 +54,7 @@ def test_ui_api_fails_fast_for_missing_real_repository(web_server):
     request = urllib.request.Request(
         f"{web_server}/api/analyze",
         data=json.dumps({}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "X-AutoRCA-Token": TEST_TOKEN},
         method="POST",
     )
     with pytest.raises(urllib.error.HTTPError) as error:
@@ -106,6 +122,11 @@ def test_deterministic_rca_survives_an_llm_failure(tmp_path, monkeypatch):
     واحد، والفشل يظهر في llm_error بدل ما يضيّع التحليل.
     """
     payload = _real_incident(tmp_path)
+    settings = web_app.WebSettings(
+        host="127.0.0.1",
+        token=TEST_TOKEN,
+        allowed_roots=(tmp_path,),
+    )
 
     class _WorkingService:
         """خدمة شرح شغالة، من غير شبكة ولا credentials."""
@@ -120,7 +141,7 @@ def test_deterministic_rca_survives_an_llm_failure(tmp_path, monkeypatch):
         # العميل بيتعمل قبل الخدمة، فبنستبدل الاتنين عشان ما يتطلبش credentials.
         mp.setattr(web_app, "OpenAICompatibleLLMClient", object)
         mp.setattr(web_app, "LLMAnalysisService", _WorkingService)
-        with_llm = web_app.analyze_incident(payload)
+        with_llm = web_app.analyze_incident(payload, settings)
 
     class _FailingClient:
         """عميل بيرمي خطأ مزود الموديل، من غير شبكة ولا credentials."""
@@ -132,7 +153,7 @@ def test_deterministic_rca_survives_an_llm_failure(tmp_path, monkeypatch):
     # LLMAnalysisService -> client.generate -> LLMClientError -> llm_error.
     with monkeypatch.context() as mp:
         mp.setattr(web_app, "OpenAICompatibleLLMClient", _FailingClient)
-        failed = web_app.analyze_incident(payload)
+        failed = web_app.analyze_incident(payload, settings)
 
     baseline = with_llm["deterministic"]
     after = failed["deterministic"]
