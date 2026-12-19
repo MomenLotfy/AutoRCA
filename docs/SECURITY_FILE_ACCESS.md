@@ -18,9 +18,14 @@
 - الـcollectors تأخذ الكائن لا المسار: `FileCollector.collect(AuthorizedFile)`
   و`GitCollector(AuthorizedDir)`.
 - المحرك الحتمي لا يعرف شيئًا عن هذا كله: مدخله `Dict[str, str]` كما كان.
-- `tests/test_access_boundary.py` يفحص كل ملفات `.py` ويفشل على أي فتح ملف
-  خارج قائمة مسموحة صريحة، ويثبت أن `engine/`, `extractors/`, `evidence/`,
-  `rules/`, `pipeline.py` لا تعرف `access`.
+- `tests/test_access_boundary.py` يفحص كل ملفات `.py` ويفشل على أشكال الفتح
+  والقراءة والتشغيل المعروفة خارج قائمة مسموحة صريحة: `open`, `io.open`,
+  `codecs.open`, أي `X.open`, `Path.read_text/read_bytes/iterdir/glob/rglob`,
+  `os.open/read/scandir/listdir/walk/stat/lstat/popen/readlink/fdopen/system`,
+  `shutil.*`, `glob.glob`, `fileinput.input`, `mmap.mmap`, `subprocess.*`،
+  و`from <module> import <name>` للأسماء دي. الاختبار بيفحص الفاحص نفسه على
+  الأشكال المعروفة، ويثبت أن `engine/`, `extractors/`, `evidence/`, `rules/`,
+  `pipeline.py` لا تعرف `access`.
 
 ## 2. الجذور
 
