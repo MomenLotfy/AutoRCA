@@ -134,8 +134,8 @@ python -m pytest tests/test_evaluation_gate.py -q
 
 1. **الـcorpus صناعي ومتحيّز**: 33 حادثة كتبتها لتغطية الأنواع، مش عيّنة عشوائية من حوادث حقيقية. الأرقام اتجاهية.
 2. **الأنواع غير المدعومة بتمتنع تلقائيًا**: FT004-FT010 ملهاش قواعد تصنيف ولا extractors، فمفيش أي دليل بيتستخرج منها. امتناعها صح، لكنه مش دليل على ذكاء سياسة الامتناع: نفس النتيجة كانت هتحصل مع أي نص مش مفهوم.
-3. **فجوة تغطية حقيقية**: `INC-FT002-05` (اعتماد مفقود ظاهر في `ci_log`) النظام امتنع فيها. السبب إن قاعدة التصنيف CR003 مربوطة بمصدر `traceback` بس، فـ`module_not_found_error` في `ci_log` مش بيتحول لدليل. الحادثة اتسجلت زي ما هي، والإصلاح بره نطاق السبرنت.
-4. **إسناد موضع الخطأ**: في `INC-FT001-01` الـextractor بيسند الـ`KeyError` لأقرب إطار سابق، وده الإطار الداخلي في `os.py` مش إطار التطبيق. الحادثة محفوظة بتوقع إطار التطبيق، والفرق مسجّل في `key_evidence_missing` كدليل على السلوك ده.
+3. **فجوة تغطية حقيقية مؤجلة**: `INC-FT002-05` (اعتماد مفقود ظاهر في `ci_log`) النظام امتنع فيها. السبب إن مفيش extractor ولا قاعدة تصنيف لـ`module_not_found_error` من مصدر `ci_log` (CR003 مربوطة بـ`traceback` بس). الحادثة لسه `incorrect_abstention`، والإصلاح مؤجل كسبرنت مستقلة (شوف §٩).
+4. **إسناد موضع الخطأ — اتصلح**: قبل كده في `INC-FT001-01` كان الـextractor بيسند الـ`KeyError` لآخر إطار مطلق، وده الإطار الداخلي في `os.py` مش إطار التطبيق، والفرق كان مسجّل في `key_evidence_missing`. اتصلح في §٩: الـextractor بقى ياخد آخر إطار تطبيقي جوّه نفس الـtraceback block.
 5. **عتبة `min_score_to_select = 0.50` غير قابلة للوصول بالأوزان الحالية** (0.55 و0.60)، فالامتناع عمليًا بييجي من قاعدة الفجوة 0.15 بس. أي تعديل أوزان لازم يتقاس بالـgate.
 6. **الثقة = الـscore مقرّب**، مش احتمال. جدول المعايرة وصفي.
 7. **البوابة snapshot صارم**: أي فرق عن الـbaseline بيفشل، حتى لو كان تحسّن. التحديث بيبقى كوميت منفصل ومقصود، لأن corpus من 33 حادثة ممكن تغيير حادثة واحدة فيه ميبانش في المتوسطات.
@@ -159,3 +159,69 @@ python -m pytest tests/test_evaluation_gate.py -q
 ولا `extractors/` ولا `pipeline.py` ولا `README.md`. مفيش push ومفيش merge.
 
 الأساس ده هو المرجع اللي أي Sprint تالي (بما فيه تعديل الأوزان) هيتقاس عليه.
+
+## ٩. تحديث الـbaseline بعد إصلاح إسناد `INC-FT001-01`
+
+### المشكلة
+
+`extractors/missing_env_extractor.py::_find_nearest_frame` كان بياخد **آخر** إطار
+`File "...", line N` قبل الـ`KeyError`، من غير ما يفرّق بين إطار التطبيق وإطار
+المكتبة. في `INC-FT001-01` الإطارات كانت:
+
+```
+/srv/app/main.py:18            ← إطار التطبيق اللي نادى os.environ["PORT"]
+/usr/local/lib/python3.11/os.py:679   ← _Environ.__getitem__ (المكتبة اللي رمت)
+KeyError: 'PORT'
+```
+
+فالموقع المسجّل كان `os.py:679` بدل `main.py:18`، والـcorpus بيطلب `main.py:18`.
+نفس المنطق كان موجود في `extractors/missing_dependency_extractor.py::_find_location`.
+
+### الإصلاح
+
+1. **حصر الإطارات في الـtraceback block الأخير** قبل الخطأ، عشان اللوجات اللي فيها
+   أكتر من traceback (زي `INC-FT001-07`) ميتجمعش فيها إطارات بلوكات سابقة.
+2. **اختيار آخر إطار تطبيقي**، بتخطي مسارات `site-packages` و`dist-packages`
+   و`/lib/python` و`/lib64/python` و`<frozen>` و`<string>`. لو كل الإطارات مكتبات،
+   بيرجع لآخر إطار زي السلوك القديم بدل ما يسيب الموقع فاضي.
+
+الإصلاح اتطبق في الـextractorين بنفس القاعدة، لأن العيب واحد. الـextractor التاني
+(`missing_dependency`) مفيش حادثة في الـcorpus بتغيّر نتيجتها: الأثر الوحيد في
+الـbaseline هو `INC-FT001-01` (شوف الفرق تحت)، فاتسجل كإصلاح وقائي مش كتغيير سلوك.
+
+### فرق الـbaseline
+
+الحقل الوحيد اللي اتغير في الـ33 حادثة:
+
+```diff
+ INC-FT001-01:
+-  "key_evidence_missing": [
+-    {"file": "/srv/app/main.py", "kind": "key_error", "line": 18, "source": "traceback"}
+-  ]
++  "key_evidence_missing": []
+```
+
+مفيش أي تغيير في: `actual_outcome`، `actual_failure_type_id`، `actual_root_cause_label`،
+`confidence`، `status`، `severity`، `classification`، `selected_evidence`، `top_candidate`،
+`explanation`، ولا في `metrics`، ولا في `engine`، ولا في `corpus`.
+الإثبات: مقارنة 561 حقل (33 حادثة × 17 حقل) قبل وبعد — فرق واحد بس.
+
+### الاحتفاظ بالنسخة القديمة
+
+الـbaseline القديم محفوظ زي ما هو في
+`docs/baseline-archive/evaluation-baseline-before-inc-ft001-01-fix.json`، فأي رجوع
+للخلف ممكن بـ`cp` من الملف ده على `evaluation/baseline.json` من غير git history.
+
+### المؤجل: `INC-FT002-05` وقاعدة الخطوة `optional`
+
+`INC-FT002-05` لسه `incorrect_abstention` عن قصد. الحل المباشر (extractor لـ
+`module_not_found_error` من `ci_log` + قاعدة تصنيف CR008 + وزن تعزيز) بيدّي
+`FT002 / 0.55 / low` للحادثة، لكنه كمان بيقلب `INC-DECOY-03` من
+`correct_abstention` لـ`false_diagnosis`، لأن سجلها فيه `ModuleNotFoundError`
+لخطوة معلّمة `optional` والـbuild كمّل بنجاح. القرار المتخذ: **مش مقبول** نكسب
+`macro_f1` (0.8956 → 0.9003) على حساب False Positive جديد.
+
+الحكم المسجّل للمستقبل: **فشل خطوة معلّمة `optional` يعتبر سببًا للامتناع** طالما
+فشلها مش مؤثر على تشغيل التطبيق، مع مراعاة أي أدلة مستقلة تانية في نفس الحادثة.
+أي سبرنت مستقبلي لـ`INC-FT002-05` لازم يحافظ على `INC-DECOY-03` امتناع صحيح،
+وإلا الـgate هيفشل عن حق.

@@ -44,7 +44,7 @@ ALLOWED_IMPORT_ROOTS = {
     "extractors",
     "pipeline",
 }
-DOCUMENTED_KEY_EVIDENCE_MISSES = {"INC-FT001-01", "INC-FT002-05"}
+DOCUMENTED_KEY_EVIDENCE_MISSES = {"INC-FT002-05"}
 
 
 @pytest.fixture(scope="module")
