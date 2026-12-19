@@ -328,7 +328,15 @@ def _timestamp_id() -> str:
 def main(argv=None) -> int:
     install_log_filter()
     parser = build_arg_parser()
+    # --help و --version بيخرجوا جوه parse_args، فالنظام غير المدعوم لسه
+    # بيقدر يطبعهم. الرفض بيحصل بعد كده، قبل أي قراءة إعداد أو فتح ملف.
     args = parser.parse_args(argv)
+
+    try:
+        ensure_supported_platform()
+    except PlatformUnsupported as exc:
+        _print_error(f"[error] {exc}")
+        return 2
 
     if args.command == "analyze":
         return run_analyze(args)
