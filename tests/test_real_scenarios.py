@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from real_scenarios import (
     create_missing_dependency_scenario,
     create_missing_env_scenario,
@@ -21,13 +23,19 @@ def _pipeline() -> AnalysisPipeline:
 
 
 def test_real_missing_env_scenario_uses_real_git_and_traceback(tmp_path):
+    """السيناريو حقيقي: مستودع git حقيقي + stderr حقيقي من عملية فشلت.
+
+    Sprint 6: الـstderr الملتقط فيه traceback عريان بدون أي دليل سياق إيجابي
+    (مفيش علامة إنهاء عملية ولا بادئة عملية)، فالتصنيف `unknown` والامتناع هو
+    السلوك الصحيح. المحرك بيرفض يخترع سببًا جذريًا، وده اللي بيتأكد هنا.
+    """
     artifacts = create_missing_env_scenario(tmp_path)
-    result = analyze_artifacts(artifacts, _pipeline(), use_llm=False)
-    assert len(result["commit_sha"]) == 40
-    assert Path(result["trace_or_output_file"]).read_text()
-    assert result["selected_root_cause"] == "missing_environment_variable"
-    assert "FT001" in result["detected_failure_types"]
-    assert result["llm_status"] == "NOT VERIFIED"
+    captured = Path(artifacts.source_file).read_text(encoding="utf-8")
+    assert "KeyError: 'PORT'" in captured
+    assert "Application startup failed" not in captured  # مفيش دليل سياق إيجابي
+
+    with pytest.raises(RuntimeError, match="selected no root cause"):
+        analyze_artifacts(artifacts, _pipeline(), use_llm=False)
 
 
 def test_real_missing_dependency_scenario_executes_unavailable_import(tmp_path):

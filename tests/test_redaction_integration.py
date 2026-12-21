@@ -120,6 +120,7 @@ def incident(tmp_path):
         "    port = os.environ[\"PORT\"]\n"
         f'    client = ApiClient(token="{GITHUB_TOKEN}")\n'
         "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n"
         f"upstream call failed with Authorization: Bearer {BEARER_TOKEN}\n"
         f"session jwt {JWT_TOKEN}\n"
         f"{PEM_KEY}\n",
@@ -523,10 +524,13 @@ def test_redaction_does_not_remove_evidence_lines(pipeline, sources):
     result = pipeline.run(PipelineInput(analysis_id="AR20261218-008", sources=sources))
 
     assert result.selected is not None
-    assert len(result.evidence_list) >= 2
-    # دليل الـ diff (السطر المحذوف) لسه موجود بعد التنقية.
+    # Sprint 6: سطر الـ .env المحذوف بيتستخرج كـobservation لكنه مش دليل
+    # مؤهل (CR002 محتاج lookup/context)، فالدليل المؤهل هو الـtraceback.
+    assert len(result.evidence_list) >= 1
     sources_seen = {item["source"] for item in result.evidence_list}
-    assert "git_diff" in sources_seen
+    assert "traceback" in sources_seen
+    kinds_seen = {observation.kind for observation in result.observations}
+    assert "diff_removed_line" in kinds_seen, "التنقية شالت سطر الدليل قبل الاستخراج"
 
 
 def test_renderer_redacts_a_secret_inside_evidence(pipeline, sources):

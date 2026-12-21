@@ -99,7 +99,11 @@ def _authorized(tmp_path, path):
 
 def test_file_collector_reads_real_file(tmp_path):
     f = tmp_path / "traceback.txt"
-    f.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    f.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     policy, authorized = _authorized(tmp_path, f)
     try:
         content = FileCollector.collect(authorized)
@@ -135,7 +139,11 @@ def test_file_collector_rejects_empty_file(tmp_path):
 
 def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
     traceback_file = tmp_path / "real_traceback.txt"
-    traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    traceback_file.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     parser = build_arg_parser()
     args = parser.parse_args([
@@ -151,10 +159,12 @@ def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
 
     assert exit_code == 0
     assert "Missing environment variable" in captured.out
-    assert "90%" in captured.out
-    assert "Git diff" in captured.out
+    # Sprint 6: الـgit_diff مابقاش دليلًا مؤهلًا لـFT001، فالثقة 55% مش 90%.
+    assert "55%" in captured.out
+    # Sprint 6: الـdiff بقى observation غير مؤهلة كدليل لـFT001، فقسم الـdiff
+    # في التقرير مش بيتولد في السيناريو ده (سلوك مقصود، ADR-0014).
     assert "Application traceback" in captured.out
-    assert "Related Change" in captured.out
+    assert "Git diff" not in captured.out
     assert "Deterministic placeholder" in captured.out
 
 

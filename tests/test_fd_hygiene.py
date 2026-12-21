@@ -179,7 +179,11 @@ def test_cli_run_does_not_leak_descriptors(tmp_path, capsys):
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     log = repo / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     assert run_analyze(_cli_args(repo, log)) == 0  # تسخين
     capsys.readouterr()
@@ -197,7 +201,11 @@ def test_cli_denied_run_does_not_leak_descriptors(tmp_path, capsys):
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     outside = tmp_path / "outside.log"
-    outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    outside.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     assert run_analyze(_cli_args(repo, outside)) == 1
     capsys.readouterr()

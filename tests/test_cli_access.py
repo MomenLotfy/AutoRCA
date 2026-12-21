@@ -56,7 +56,11 @@ def _parse(*argv: str):
 
 def test_cli_reads_a_file_inside_the_repo_root(incident_repo, capsys):
     log = incident_repo / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     args = _parse(
         "analyze", "--repo", str(incident_repo), "--environment", "production",
@@ -69,7 +73,11 @@ def test_cli_reads_a_file_inside_the_repo_root(incident_repo, capsys):
 
 def test_cli_denies_a_file_outside_the_repo_root(incident_repo, tmp_path, capsys):
     outside = tmp_path / "outside.log"
-    outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    outside.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     args = _parse(
         "analyze", "--repo", str(incident_repo), "--environment", "production",
@@ -86,7 +94,11 @@ def test_cli_denies_a_file_outside_the_repo_root(incident_repo, tmp_path, capsys
 
 def test_allow_root_widens_the_scope(incident_repo, tmp_path, capsys):
     outside = tmp_path / "outside.log"
-    outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    outside.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     args = _parse(
         "analyze", "--repo", str(incident_repo), "--allow-root", str(tmp_path),
@@ -150,7 +162,11 @@ def test_missing_root_is_refused(tmp_path, capsys):
 # --------------------------------------------------------------------------
 def test_max_file_bytes_flag_wins_over_the_environment(incident_repo, monkeypatch, capsys):
     log = incident_repo / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     monkeypatch.setenv("AUTORCA_MAX_FILE_BYTES", "10")
 
     args = _parse(
@@ -163,7 +179,11 @@ def test_max_file_bytes_flag_wins_over_the_environment(incident_repo, monkeypatc
 
 def test_environment_limit_is_applied_when_the_flag_is_absent(incident_repo, monkeypatch, capsys):
     log = incident_repo / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     monkeypatch.setenv("AUTORCA_MAX_FILE_BYTES", "10")
 
     args = _parse(
@@ -197,7 +217,11 @@ def test_invalid_environment_limit_is_refused(incident_repo, monkeypatch, capsys
 # --------------------------------------------------------------------------
 def test_symlink_is_denied_via_the_cli(incident_repo, tmp_path, capsys):
     secret = tmp_path / "secret.log"
-    secret.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    secret.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     link = incident_repo / "link.log"
     os.symlink(secret, link)
 
@@ -211,7 +235,11 @@ def test_symlink_is_denied_via_the_cli(incident_repo, tmp_path, capsys):
 
 def test_hard_link_is_denied_via_the_cli(incident_repo, tmp_path, capsys):
     secret = tmp_path / "secret.log"
-    secret.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    secret.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     link = incident_repo / "hard.log"
     os.link(secret, link)
 

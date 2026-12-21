@@ -25,11 +25,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RULES_CONFIG_PATH = PROJECT_ROOT / "rules" / "rules.config.json"
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
+# Sprint 6: الـfixture بيحمل علامة إنهاء عملية مربوطة بنفس البادئة، لأن
+# السياق لازم يتثبت إيجابيًا؛ غياب علامات الاختبار مش دليل إنتاج.
 KEY_ERROR_AT_SAME_LINE = """\
-Traceback (most recent call last):
-  File "app.py", line 12, in <module>
-    port = os.environ["PORT"]
-KeyError: 'PORT'
+api-1  | Traceback (most recent call last):
+api-1  |   File "app.py", line 12, in <module>
+api-1  |     port = os.environ["PORT"]
+api-1  | KeyError: 'PORT'
+api-1  | ERROR:    Application startup failed. Exiting.
 """
 
 
@@ -62,7 +65,13 @@ def test_same_fact_from_two_sources_is_one_evidence(pipeline):
 
     assert len(result.observations) == 2
     assert len(result.evidence_list) == 1
-    assert result.evidence_list[0]["data"] == {"key": "PORT"}
+    assert set(result.evidence_list[0]["data"]) == {
+        "key",
+        "lookup_kind",
+        "lookup_evidence",
+        "context_kind",
+    }
+    assert result.evidence_list[0]["data"]["key"] == "PORT"
 
 
 def test_duplicate_evidence_does_not_change_the_score(pipeline):
@@ -84,33 +93,44 @@ def test_duplicate_evidence_does_not_change_the_score(pipeline):
 
 def test_confidence_does_not_reach_one_from_many_weak_signals(pipeline, rules_config):
     """
-    ستة أسطر محذوفة من .env + traceback: قبل الإصلاح كانت النتيجة 1.0 بعد
-    الـ clamp. بعد الإصلاح: وزن أساسي واحد + سقف التعزيز، لا أكثر.
+    Sprint 6: أسطر .env المحذوفة مابقتش دليلًا مستقلًا (شرط الأهلية مش متحقق)،
+    فالتحقق بقى على أدلة KeyError متعددة من مصادر مختلفة: وزن أساسي واحد +
+    سقف التعزيز، مش 1.0.
     """
-    git_diff = """\
-diff --git a/.env b/.env
-index abc1234..def5678 100644
---- a/.env
-+++ b/.env
-@@ -1,8 +1,2 @@
- DEBUG=true
--PORT=8000
--DB_HOST=localhost
--SECRET_KEY=abc
--API_URL=https://example.test
--LOG_LEVEL=debug
--RETRY_COUNT=3
+    traceback_text = """\
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app/a.py", line 12, in <module>
+api-1  |     port = os.environ["PORT"]
+api-1  | KeyError: 'PORT'
+api-1  | ERROR:    Application startup failed. Exiting.
+"""
+    docker_text = """\
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app/b.py", line 7, in connect
+api-1  |     dsn = os.environ["DATABASE_URL"]
+api-1  | KeyError: 'DATABASE_URL'
+api-1  | ERROR:    Application startup failed. Exiting.
+"""
+    ci_text = """\
+Run python -m pytest -q
+2026-02-03T11:02:44.901Z  =================================== FAILURES ===================================
+2026-02-03T11:02:44.901Z  _____________________________ test_key ___________________________________
+2026-02-03T11:02:44.901Z  tests/test_config.py:14: in test_key
+2026-02-03T11:02:44.901Z      secret = os.environ["SECRET_KEY"]
+2026-02-03T11:02:44.901Z  E   KeyError: 'SECRET_KEY'
+2026-02-03T11:02:44.901Z  FAILED tests/test_config.py::test_key
+2026-02-03T11:02:44.902Z  ============================== 1 failed, 11 passed in 0.58s ==============================
 """
     result = pipeline.run(
         PipelineInput(
             analysis_id="AR20261218-904",
-            sources={"traceback": KEY_ERROR_AT_SAME_LINE, "git_diff": git_diff},
+            sources={"traceback": traceback_text, "docker_output": docker_text, "ci_log": ci_text},
         )
     )
 
     selected = get_selected(result.hypotheses)
     assert selected is not None
-    assert len(result.evidence_list) == 7  # traceback + six removed lines
+    assert len(result.evidence_list) == 3
 
     base_weight = float(
         rules_config["hypothesis_rules"]["FT001"]["links"][0]["weight"]

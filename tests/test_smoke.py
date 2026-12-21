@@ -15,11 +15,22 @@ RULES_CONFIG_PATH = PROJECT_ROOT / "rules" / "rules.config.json"
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 
+# Sprint 6: خدمة بتفشل وقت الإقلاع، فالـstderr بتاعها فيه سطر فشل الإقلاع
+# الخاص بالعملية نفسها. ده الدليل الإيجابي الوحيد المقبول للسياق (ADR-0014).
 MISSING_ENV_TRACEBACK = """\
 Traceback (most recent call last):
   File "app.py", line 42, in <module>
     port = os.environ['PORT']
 KeyError: 'PORT'
+ERROR:    Application startup failed. Exiting.
+"""
+
+MISSING_ENV_DOCKER_OUTPUT = """\
+api-1  | Traceback (most recent call last):
+api-1  |   File "/app/app/db.py", line 23, in connect
+api-1  |     dsn = os.environ["DATABASE_URL"]
+api-1  | KeyError: 'DATABASE_URL'
+api-1  | ERROR:    Application startup failed. Exiting.
 """
 
 MISSING_ENV_GIT_DIFF = """\
@@ -127,7 +138,9 @@ def test_missing_env_scenario_end_to_end(pipeline, scoring_engine, rules_config)
     )
     evidence_list, hypotheses = result.evidence_list, result.hypotheses
 
-    assert len(evidence_list) == 2
+    # Sprint 6: سطر .env المحذوف ما بقاش دليلًا (CR002 محتاج lookup/context
+    # غير موجودين في الـdiff)، فالدليل الوحيد هو الـtraceback.
+    assert len(evidence_list) == 1
     assert {e["failure_type_id"] for e in evidence_list} == {"FT001"}
 
     selected = get_selected(hypotheses)
@@ -135,9 +148,7 @@ def test_missing_env_scenario_end_to_end(pipeline, scoring_engine, rules_config)
     assert selected.failure_type_id == "FT001"
     assert selected.label == "missing_environment_variable"
 
-    expected_score = expected_score_for_two_classification_rules(
-        rules_config, "FT001", second_classification_rule_id="CR002"
-    )
+    expected_score = expected_score_for_single_classification_rule(rules_config, "FT001")
     assert selected.score == pytest.approx(expected_score, abs=1e-6)
 
     confidence = scoring_engine.compute_confidence(selected.score)
@@ -260,11 +271,12 @@ def test_unrelated_log_produces_no_hypotheses(pipeline):
 
 def test_missing_env_keyerror_in_docker_output_is_classified(pipeline, rules_config):
     docker_log = (
-        "Traceback (most recent call last):\n"
-        '  File "/server/app/connect.py", line 38, in <module>\n'
-        '    DATABASE_URL = os.environ["DOCKER_DATABASE_URL"]\n'
-        "  File \"<frozen os>\", line 679, in __getitem__\n"
-        "KeyError: 'DOCKER_DATABASE_URL'\n"
+        "web-1  | Traceback (most recent call last):\n"
+        'web-1  |   File "/server/app/connect.py", line 38, in <module>\n'
+        'web-1  |     DATABASE_URL = os.environ["DOCKER_DATABASE_URL"]\n'
+        'web-1  |   File "<frozen os>", line 679, in __getitem__\n'
+        'web-1  |     raise KeyError(key) from None\n'
+        "web-1  | KeyError: 'DOCKER_DATABASE_URL'\n"
         "web-1 exited with code 1\n"
     )
     result = pipeline.run(
@@ -281,20 +293,21 @@ def test_missing_env_keyerror_in_docker_output_is_classified(pipeline, rules_con
     assert selected is not None
     assert selected.failure_type_id == "FT001"
 
-    # Two independent evidence sources → corroboration kicks in (0.55 + 0.35 = 0.90)
-    expected_score = expected_score_for_two_classification_rules(
-        rules_config, "FT001", second_classification_rule_id="CR006"
-    )
+    # الـgit_diff مابقاش دليلًا، فالدليل الوحيد هو مخرجات الحاوية.
+    expected_score = expected_score_for_single_classification_rule(rules_config, "FT001")
     assert selected.score == pytest.approx(expected_score, abs=1e-6)
 
 
 def test_missing_env_keyerror_in_ci_log_is_classified(pipeline, rules_config):
     ci_log = (
-        "Run pytest\n"
-        "Traceback (most recent call last):\n"
-        '  File "app.py", line 10, in <module>\n'
-        "    secret = os.environ['AWS_SECRET_ACCESS_KEY']\n"
-        "KeyError: 'AWS_SECRET_ACCESS_KEY'\n"
+        "Run python -m pytest -q\n"
+        "2026-03-01T09:00:00.100Z  =================================== FAILURES ===================================\n"
+        "2026-03-01T09:00:00.100Z  _____________________________ test_secret ___________________________________\n"
+        "2026-03-01T09:00:00.100Z  tests/test_config.py:10: in test_secret\n"
+        "2026-03-01T09:00:00.100Z      secret = os.environ['AWS_SECRET_ACCESS_KEY']\n"
+        "2026-03-01T09:00:00.100Z  E   KeyError: 'AWS_SECRET_ACCESS_KEY'\n"
+        "2026-03-01T09:00:00.101Z  FAILED tests/test_config.py::test_secret\n"
+        "2026-03-01T09:00:00.101Z  ============================== 1 failed, 11 passed in 0.58s ==============================\n"
     )
     result = pipeline.run(PipelineInput(analysis_id="AR20260825-002", sources={"ci_log": ci_log}))
 
@@ -320,7 +333,7 @@ def test_corroboration_uses_first_evidence_per_hypothesis_not_per_rule(pipeline,
     result = pipeline.run(
         PipelineInput(
             analysis_id="AR20260716-REGRESSION-001",
-            sources={"traceback": MISSING_ENV_TRACEBACK, "git_diff": MISSING_ENV_GIT_DIFF},
+            sources={"traceback": MISSING_ENV_TRACEBACK, "docker_output": MISSING_ENV_DOCKER_OUTPUT},
         )
     )
     selected = get_selected(result.hypotheses)
@@ -328,7 +341,7 @@ def test_corroboration_uses_first_evidence_per_hypothesis_not_per_rule(pipeline,
 
     base_weight = expected_score_for_single_classification_rule(rules_config, "FT001")
     corroboration_weight = float(
-        rules_config["corroboration_rules"]["additional_evidence_weight"]["CR002"]
+        rules_config["corroboration_rules"]["additional_evidence_weight"]["CR006"]
     )
     # النتيجة يجب أن تساوي (وزن أساسي واحد + وزن تعزيز واحد)، وليس
     # (وزن أساسي × عدد الأدلة) — وهذا بالضبط ما كان يحدث في الـ bug.
@@ -374,13 +387,13 @@ def test_corroboration_score_is_order_independent(pipeline, rules_config):
     result_traceback_first = pipeline.run(
         PipelineInput(
             analysis_id="AR20260822-910",
-            sources={"traceback": MISSING_ENV_TRACEBACK, "git_diff": MISSING_ENV_GIT_DIFF},
+            sources={"traceback": MISSING_ENV_TRACEBACK, "docker_output": MISSING_ENV_DOCKER_OUTPUT},
         )
     )
     result_diff_first = pipeline.run(
         PipelineInput(
             analysis_id="AR20260822-911",
-            sources={"git_diff": MISSING_ENV_GIT_DIFF, "traceback": MISSING_ENV_TRACEBACK},
+            sources={"docker_output": MISSING_ENV_DOCKER_OUTPUT, "traceback": MISSING_ENV_TRACEBACK},
         )
     )
 

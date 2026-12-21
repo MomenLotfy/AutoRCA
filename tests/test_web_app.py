@@ -102,7 +102,8 @@ def _real_incident(tmp_path) -> dict:
         "Traceback (most recent call last):\n"
         '  File "/srv/app.py", line 12, in <module>\n'
         '    port = os.environ["PORT"]\n'
-        "KeyError: 'PORT'\n",
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n",
         encoding="utf-8",
     )
     return {
@@ -167,9 +168,10 @@ def test_deterministic_rca_survives_an_llm_failure(tmp_path, monkeypatch):
 
     # 3) root cause / confidence / severity / evidence زي ما هم بالحرف.
     assert _strip_volatile(after) == _strip_volatile(baseline)
-    assert after["confidence"] == baseline["confidence"] == 0.9
+    # Sprint 6: دليل واحد مؤهل (traceback) → 0.55 مش 0.90، والـdiff مش دليل.
+    assert after["confidence"] == baseline["confidence"] == 0.55
     assert after["severity"] == baseline["severity"] == "critical"
-    assert len(after["evidence"]) == len(baseline["evidence"]) == 2
+    assert len(after["evidence"]) == len(baseline["evidence"]) == 1
 
     # 4) الفشل ظاهر في العقد المتفق عليه: llm_error، ومفيش final_rca.
     assert failed["llm_error"] == "provider unavailable"
