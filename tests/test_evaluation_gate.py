@@ -127,7 +127,7 @@ def test_gate_detects_single_incident_change_even_when_metrics_unchanged(baselin
 def test_gate_detects_unintended_evidence_change(baseline, current):
     mutated = copy.deepcopy(current)
     record = incident_record(mutated, "INC-FT001-04")
-    record["selected_evidence"] = list(reversed(record["selected_evidence"]))
+    record["selected_evidence"] = list(record["selected_evidence"]) + ["tampered-evidence"]
 
     problems = compare_to_baseline(baseline, mutated)
 
@@ -170,7 +170,9 @@ def test_gate_detects_added_and_removed_incidents(baseline, current):
 
 def test_gate_detects_engine_config_change(baseline, current):
     mutated = copy.deepcopy(current)
-    mutated["engine"]["rules_config_id"] = "rules-config-v2"
+    mutated["engine"]["rules_config_id"] = (
+        baseline["engine"]["rules_config_id"] + "-tampered"
+    )
 
     problems = compare_to_baseline(baseline, mutated)
 
