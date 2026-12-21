@@ -6,7 +6,7 @@
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v1",
+    "rules_config_id": "rules-config-v2",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
@@ -130,104 +130,48 @@
       "top_candidate": null
     },
     {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "false_diagnosis",
-      "confidence": 0.55,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
       "environment": "production",
       "expected_failure_type_id": null,
       "expected_outcome": "abstain",
       "expected_root_cause_label": null,
-      "explanation": "متوقع امتناع والنظام اختار FT001 بثقة 0.55 من 1 دليل.",
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
       "incident_id": "INC-DECOY-01",
       "key_evidence_missing": [],
-      "selected_evidence": [
-        {
-          "classification_rule_id": "CR002",
-          "data": {
-            "line_content": "PORT=8000"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "-PORT=8000",
-          "source": "git_diff"
-        }
-      ],
-      "severity": "critical",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "decoy",
         "diff_only"
       ],
-      "top_candidate": {
-        "confidence": 0.55,
-        "evidence": [
-          {
-            "classification_rule_id": "CR002",
-            "data": {
-              "line_content": "PORT=8000"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "-PORT=8000",
-            "source": "git_diff"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.55,
-        "status": "selected"
-      }
+      "top_candidate": null
     },
     {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "false_diagnosis",
-      "confidence": 0.55,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
       "environment": "local",
       "expected_failure_type_id": null,
       "expected_outcome": "abstain",
       "expected_root_cause_label": null,
-      "explanation": "متوقع امتناع والنظام اختار FT001 بثقة 0.55 من 1 دليل.",
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
       "incident_id": "INC-DECOY-02",
       "key_evidence_missing": [],
-      "selected_evidence": [
-        {
-          "classification_rule_id": "CR006",
-          "data": {
-            "key": "SMTP_HOST"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'SMTP_HOST'",
-          "source": "docker_output"
-        }
-      ],
-      "severity": "low",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "decoy",
         "test_output_echo"
       ],
-      "top_candidate": {
-        "confidence": 0.55,
-        "evidence": [
-          {
-            "classification_rule_id": "CR006",
-            "data": {
-              "key": "SMTP_HOST"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'SMTP_HOST'",
-            "source": "docker_output"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.55,
-        "status": "selected"
-      }
+      "top_candidate": null
     },
     {
       "actual_failure_type_id": null,
@@ -302,55 +246,34 @@
       }
     },
     {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "correct_diagnosis",
-      "confidence": 0.55,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "incorrect_abstention",
+      "confidence": null,
       "environment": "production",
       "expected_failure_type_id": "FT001",
       "expected_outcome": "diagnose",
       "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "explanation": "متوقع FT001 والنظام امتنع: مفيش أي دليل اتستخرج من المصادر، فمفيش فرضيات أصلًا.",
       "incident_id": "INC-FT001-01",
-      "key_evidence_missing": [],
-      "selected_evidence": [
+      "key_evidence_missing": [
         {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "PORT"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'PORT'",
+          "file": "/srv/app/main.py",
+          "kind": "key_error",
+          "line": 18,
           "source": "traceback"
         }
       ],
-      "severity": "critical",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "supported",
         "ft001",
         "traceback"
       ],
-      "top_candidate": {
-        "confidence": 0.55,
-        "evidence": [
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "PORT"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'PORT'",
-            "source": "traceback"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.55,
-        "status": "selected"
-      }
+      "top_candidate": null
     },
     {
       "actual_failure_type_id": "FT001",
@@ -369,7 +292,10 @@
         {
           "classification_rule_id": "CR006",
           "data": {
-            "key": "DATABASE_URL"
+            "context_kind": "production",
+            "key": "DATABASE_URL",
+            "lookup_evidence": "env_source_operation",
+            "lookup_kind": "env_lookup"
           },
           "evidence_id": "E1",
           "failure_type_id": "FT001",
@@ -390,7 +316,10 @@
           {
             "classification_rule_id": "CR006",
             "data": {
-              "key": "DATABASE_URL"
+              "context_kind": "production",
+              "key": "DATABASE_URL",
+              "lookup_evidence": "env_source_operation",
+              "lookup_kind": "env_lookup"
             },
             "evidence_id": "E1",
             "failure_type_id": "FT001",
@@ -420,7 +349,10 @@
         {
           "classification_rule_id": "CR007",
           "data": {
-            "key": "SECRET_KEY"
+            "context_kind": "test_failed",
+            "key": "SECRET_KEY",
+            "lookup_evidence": "env_source_operation",
+            "lookup_kind": "env_lookup"
           },
           "evidence_id": "E1",
           "failure_type_id": "FT001",
@@ -441,7 +373,10 @@
           {
             "classification_rule_id": "CR007",
             "data": {
-              "key": "SECRET_KEY"
+              "context_kind": "test_failed",
+              "key": "SECRET_KEY",
+              "lookup_evidence": "env_source_operation",
+              "lookup_kind": "env_lookup"
             },
             "evidence_id": "E1",
             "failure_type_id": "FT001",
@@ -455,160 +390,103 @@
       }
     },
     {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "correct_diagnosis",
-      "confidence": 0.9,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "incorrect_abstention",
+      "confidence": null,
       "environment": "production",
       "expected_failure_type_id": "FT001",
       "expected_outcome": "diagnose",
       "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.90، مطابق للـground truth.",
+      "explanation": "متوقع FT001 والنظام امتنع: مفيش أي دليل اتستخرج من المصادر، فمفيش فرضيات أصلًا.",
       "incident_id": "INC-FT001-04",
-      "key_evidence_missing": [],
-      "selected_evidence": [
+      "key_evidence_missing": [
         {
-          "classification_rule_id": "CR002",
-          "data": {
-            "line_content": "PORT=8000"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "-PORT=8000",
-          "source": "git_diff"
+          "file": "/srv/app/main.py",
+          "kind": "key_error",
+          "line": 18,
+          "source": "traceback"
         },
         {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "PORT"
-          },
-          "evidence_id": "E2",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'PORT'",
-          "source": "traceback"
+          "file": ".env",
+          "kind": "diff_removed_line",
+          "source": "git_diff"
         }
       ],
-      "severity": "critical",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "supported",
         "ft001",
         "corroboration"
       ],
-      "top_candidate": {
-        "confidence": 0.9,
-        "evidence": [
-          {
-            "classification_rule_id": "CR002",
-            "data": {
-              "line_content": "PORT=8000"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "-PORT=8000",
-            "source": "git_diff"
-          },
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "PORT"
-            },
-            "evidence_id": "E2",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'PORT'",
-            "source": "traceback"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.9,
-        "status": "selected"
-      }
+      "top_candidate": null
     },
     {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "correct_diagnosis",
-      "confidence": 0.55,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "incorrect_abstention",
+      "confidence": null,
       "environment": "staging",
       "expected_failure_type_id": "FT001",
       "expected_outcome": "diagnose",
       "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "explanation": "متوقع FT001 والنظام امتنع: مفيش أي دليل اتستخرج من المصادر، فمفيش فرضيات أصلًا.",
       "incident_id": "INC-FT001-05",
-      "key_evidence_missing": [],
-      "selected_evidence": [
+      "key_evidence_missing": [
         {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "REDIS_URL"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: REDIS_URL",
+          "file": "worker.py",
+          "kind": "key_error",
+          "line": 31,
           "source": "traceback"
         }
       ],
-      "severity": "high",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "supported",
         "ft001",
         "variant"
       ],
-      "top_candidate": {
-        "confidence": 0.55,
-        "evidence": [
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "REDIS_URL"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: REDIS_URL",
-            "source": "traceback"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.55,
-        "status": "selected"
-      }
+      "top_candidate": null
     },
     {
       "actual_failure_type_id": "FT001",
       "actual_outcome": "diagnose",
       "actual_root_cause_label": "missing_environment_variable",
       "classification": "correct_diagnosis",
-      "confidence": 0.9,
+      "confidence": 0.55,
       "environment": "production",
       "expected_failure_type_id": "FT001",
       "expected_outcome": "diagnose",
       "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.90، مطابق للـground truth.",
+      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
       "incident_id": "INC-FT001-06",
-      "key_evidence_missing": [],
+      "key_evidence_missing": [
+        {
+          "file": "/app/app/payments.py",
+          "kind": "key_error",
+          "line": 12,
+          "source": "docker_output"
+        }
+      ],
       "selected_evidence": [
         {
           "classification_rule_id": "CR007",
           "data": {
-            "key": "STRIPE_API_KEY"
+            "context_kind": "test_failed",
+            "key": "STRIPE_API_KEY",
+            "lookup_evidence": "env_source_operation",
+            "lookup_kind": "env_lookup"
           },
           "evidence_id": "E1",
           "failure_type_id": "FT001",
           "raw_reference": "KeyError: 'STRIPE_API_KEY'",
           "source": "ci_log"
-        },
-        {
-          "classification_rule_id": "CR006",
-          "data": {
-            "key": "STRIPE_API_KEY"
-          },
-          "evidence_id": "E2",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'STRIPE_API_KEY'",
-          "source": "docker_output"
         }
       ],
       "severity": "critical",
@@ -619,155 +497,86 @@
         "corroboration"
       ],
       "top_candidate": {
-        "confidence": 0.9,
+        "confidence": 0.55,
         "evidence": [
           {
             "classification_rule_id": "CR007",
             "data": {
-              "key": "STRIPE_API_KEY"
+              "context_kind": "test_failed",
+              "key": "STRIPE_API_KEY",
+              "lookup_evidence": "env_source_operation",
+              "lookup_kind": "env_lookup"
             },
             "evidence_id": "E1",
             "failure_type_id": "FT001",
             "raw_reference": "KeyError: 'STRIPE_API_KEY'",
             "source": "ci_log"
-          },
-          {
-            "classification_rule_id": "CR006",
-            "data": {
-              "key": "STRIPE_API_KEY"
-            },
-            "evidence_id": "E2",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'STRIPE_API_KEY'",
-            "source": "docker_output"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.9,
-        "status": "selected"
-      }
-    },
-    {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "correct_diagnosis",
-      "confidence": 0.9,
-      "environment": "local",
-      "expected_failure_type_id": "FT001",
-      "expected_outcome": "diagnose",
-      "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.90، مطابق للـground truth.",
-      "incident_id": "INC-FT001-07",
-      "key_evidence_missing": [],
-      "selected_evidence": [
-        {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "PORT"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'PORT'",
-          "source": "traceback"
-        },
-        {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "SECRET_KEY"
-          },
-          "evidence_id": "E2",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'SECRET_KEY'",
-          "source": "traceback"
-        }
-      ],
-      "severity": "low",
-      "status": "selected",
-      "tags": [
-        "supported",
-        "ft001",
-        "multi_evidence"
-      ],
-      "top_candidate": {
-        "confidence": 0.9,
-        "evidence": [
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "PORT"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'PORT'",
-            "source": "traceback"
-          },
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "SECRET_KEY"
-            },
-            "evidence_id": "E2",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'SECRET_KEY'",
-            "source": "traceback"
-          }
-        ],
-        "failure_type_id": "FT001",
-        "score": 0.9,
-        "status": "selected"
-      }
-    },
-    {
-      "actual_failure_type_id": "FT001",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "missing_environment_variable",
-      "classification": "correct_diagnosis",
-      "confidence": 0.55,
-      "environment": "staging",
-      "expected_failure_type_id": "FT001",
-      "expected_outcome": "diagnose",
-      "expected_root_cause_label": "missing_environment_variable",
-      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
-      "incident_id": "INC-FT001-08",
-      "key_evidence_missing": [],
-      "selected_evidence": [
-        {
-          "classification_rule_id": "CR001",
-          "data": {
-            "key": "SMTP_PASSWORD"
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT001",
-          "raw_reference": "KeyError: 'SMTP_PASSWORD'",
-          "source": "traceback"
-        }
-      ],
-      "severity": "high",
-      "status": "selected",
-      "tags": [
-        "supported",
-        "ft001",
-        "chained_exception"
-      ],
-      "top_candidate": {
-        "confidence": 0.55,
-        "evidence": [
-          {
-            "classification_rule_id": "CR001",
-            "data": {
-              "key": "SMTP_PASSWORD"
-            },
-            "evidence_id": "E1",
-            "failure_type_id": "FT001",
-            "raw_reference": "KeyError: 'SMTP_PASSWORD'",
-            "source": "traceback"
           }
         ],
         "failure_type_id": "FT001",
         "score": 0.55,
         "status": "selected"
       }
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "incorrect_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "متوقع FT001 والنظام امتنع: مفيش أي دليل اتستخرج من المصادر، فمفيش فرضيات أصلًا.",
+      "incident_id": "INC-FT001-07",
+      "key_evidence_missing": [
+        {
+          "file": "/app/config.py",
+          "kind": "key_error",
+          "line": 42,
+          "source": "traceback"
+        }
+      ],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "supported",
+        "ft001",
+        "multi_evidence"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "incorrect_abstention",
+      "confidence": null,
+      "environment": "staging",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "متوقع FT001 والنظام امتنع: مفيش أي دليل اتستخرج من المصادر، فمفيش فرضيات أصلًا.",
+      "incident_id": "INC-FT001-08",
+      "key_evidence_missing": [
+        {
+          "file": "/srv/app/config.py",
+          "kind": "key_error",
+          "line": 12,
+          "source": "traceback"
+        }
+      ],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "supported",
+        "ft001",
+        "chained_exception"
+      ],
+      "top_candidate": null
     },
     {
       "actual_failure_type_id": "FT002",
@@ -1473,14 +1282,14 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.3939,
+    "abstention_rate": 0.6061,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
-        "correct_diagnosis": 1,
+        "correct_diagnosis": 0,
         "false_diagnosis": 0,
         "incidents": 1,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 1,
         "wrong_type": 0
       },
       "ci_log": {
@@ -1493,24 +1302,24 @@
       },
       "corroboration": {
         "correct_abstention": 0,
-        "correct_diagnosis": 4,
+        "correct_diagnosis": 3,
         "false_diagnosis": 0,
         "incidents": 4,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 1,
         "wrong_type": 0
       },
       "decoy": {
-        "correct_abstention": 1,
+        "correct_abstention": 3,
         "correct_diagnosis": 0,
-        "false_diagnosis": 3,
+        "false_diagnosis": 1,
         "incidents": 4,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
       "diff_only": {
-        "correct_abstention": 1,
+        "correct_abstention": 2,
         "correct_diagnosis": 0,
-        "false_diagnosis": 1,
+        "false_diagnosis": 0,
         "incidents": 2,
         "incorrect_abstention": 0,
         "wrong_type": 0
@@ -1525,10 +1334,10 @@
       },
       "ft001": {
         "correct_abstention": 0,
-        "correct_diagnosis": 8,
+        "correct_diagnosis": 3,
         "false_diagnosis": 0,
         "incidents": 8,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 5,
         "wrong_type": 0
       },
       "ft002": {
@@ -1613,10 +1422,10 @@
       },
       "multi_evidence": {
         "correct_abstention": 0,
-        "correct_diagnosis": 2,
+        "correct_diagnosis": 1,
         "false_diagnosis": 0,
         "incidents": 2,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 1,
         "wrong_type": 0
       },
       "multi_fault": {
@@ -1677,26 +1486,26 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 17,
+        "correct_diagnosis": 12,
         "false_diagnosis": 0,
         "incidents": 18,
-        "incorrect_abstention": 1,
+        "incorrect_abstention": 6,
         "wrong_type": 0
       },
       "test_output_echo": {
-        "correct_abstention": 0,
+        "correct_abstention": 1,
         "correct_diagnosis": 0,
-        "false_diagnosis": 1,
+        "false_diagnosis": 0,
         "incidents": 1,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
       "traceback": {
         "correct_abstention": 0,
-        "correct_diagnosis": 2,
+        "correct_diagnosis": 1,
         "false_diagnosis": 0,
         "incidents": 2,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 1,
         "wrong_type": 0
       },
       "unsupported": {
@@ -1709,26 +1518,26 @@
       },
       "variant": {
         "correct_abstention": 0,
-        "correct_diagnosis": 3,
+        "correct_diagnosis": 2,
         "false_diagnosis": 0,
         "incidents": 3,
-        "incorrect_abstention": 0,
+        "incorrect_abstention": 1,
         "wrong_type": 0
       }
     },
     "classification_counts": {
-      "correct_abstention": 12,
-      "correct_diagnosis": 17,
-      "false_diagnosis": 3,
-      "incorrect_abstention": 1,
+      "correct_abstention": 14,
+      "correct_diagnosis": 12,
+      "false_diagnosis": 1,
+      "incorrect_abstention": 6,
       "wrong_type": 0
     },
     "confidence_calibration": {
       "0.55": {
-        "accuracy": 0.8,
-        "correct": 8,
-        "diagnoses": 10,
-        "incorrect": 2
+        "accuracy": 1.0,
+        "correct": 6,
+        "diagnoses": 6,
+        "incorrect": 0
       },
       "0.60": {
         "accuracy": 0.75,
@@ -1738,8 +1547,8 @@
       },
       "0.90": {
         "accuracy": 1.0,
-        "correct": 5,
-        "diagnoses": 5,
+        "correct": 2,
+        "diagnoses": 2,
         "incorrect": 0
       },
       "0.95": {
@@ -1751,16 +1560,16 @@
     },
     "confusion_matrix": {
       "ABSTAIN": {
-        "FT001": 2,
+        "FT001": 0,
         "FT002": 0,
         "FT003": 1,
-        "NOT_DIAGNOSED": 12
+        "NOT_DIAGNOSED": 14
       },
       "FT001": {
-        "FT001": 8,
+        "FT001": 3,
         "FT002": 0,
         "FT003": 0,
-        "NOT_DIAGNOSED": 0
+        "NOT_DIAGNOSED": 5
       },
       "FT002": {
         "FT001": 0,
@@ -1775,24 +1584,24 @@
         "NOT_DIAGNOSED": 0
       }
     },
-    "correct_abstention_rate": 0.8,
-    "decision_error_rate": 0.0556,
+    "correct_abstention_rate": 0.9333,
+    "decision_error_rate": 0.3333,
     "expected_abstain": 15,
     "expected_diagnose": 18,
-    "false_diagnosis_rate": 0.2,
-    "incorrect_abstention_rate": 0.0556,
-    "macro_f1_supported": 0.8956,
+    "false_diagnosis_rate": 0.0667,
+    "incorrect_abstention_rate": 0.3333,
+    "macro_f1_supported": 0.7812,
     "per_type": {
       "FT001": {
-        "f1": 0.8889,
+        "f1": 0.5455,
         "failure_type_id": "FT001",
-        "false_negatives": 0,
-        "false_positives": 2,
-        "precision": 0.8,
-        "predicted": 10,
-        "recall": 1.0,
+        "false_negatives": 5,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 3,
+        "recall": 0.375,
         "support": 8,
-        "true_positives": 8
+        "true_positives": 3
       },
       "FT002": {
         "f1": 0.9091,
