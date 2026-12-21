@@ -44,7 +44,17 @@ ALLOWED_IMPORT_ROOTS = {
     "extractors",
     "pipeline",
 }
-DOCUMENTED_KEY_EVIDENCE_MISSES = {"INC-FT002-05"}
+# Sprint 6: الحوادث اللي الـtraceback بتاعها بلا دليل سياق إيجابي بقت امتناع،
+# فالأدلة المتوقعة فيها مش مستخرجة. ده مقصود (ADR-0014) ومحسوب في الـbaseline.
+DOCUMENTED_KEY_EVIDENCE_MISSES = {
+    "INC-FT002-05",
+    "INC-FT001-01",
+    "INC-FT001-04",
+    "INC-FT001-05",
+    "INC-FT001-06",
+    "INC-FT001-07",
+    "INC-FT001-08",
+}
 
 
 @pytest.fixture(scope="module")
@@ -205,20 +215,24 @@ def test_evidence_list_order_does_not_change_the_decision(incidents):
 
 
 def test_six_permutations_of_three_evidence_keep_the_same_decision(incidents):
+    """الخصيصة تحت الاختبار هي استقلال RuleEngine عن ترتيب الأدلة. بعد Sprint 6
+    مفيش حادثة في الـcorpus بتنتج 3 أدلة FT001، فالأدلة بتتبنى صريحة."""
     engine = RuleEngine(RulesConfig.from_file(RULES_CONFIG_PATH))
-    pipeline = build_pipeline()
-    by_id = {incident.incident_id: incident for incident in incidents}
 
-    evidence: List[dict] = []
-    for incident_id in ("INC-FT001-04", "INC-FT001-06"):
-        incident = by_id[incident_id]
-        sources = {name: incident.sources[name] for name in sorted(incident.sources)}
-        result = pipeline.run(
-            PipelineInput(analysis_id=incident.incident_id, sources=sources)
+    evidence = [
+        {
+            "id": f"E{index}",
+            "failure_type_id": "FT001",
+            "classification_rule_id": rule_id,
+            "data": {"key": f"KEY_{index}"},
+            "source": source,
+        }
+        for index, (rule_id, source) in enumerate(
+            (("CR001", "traceback"), ("CR006", "docker_output"), ("CR007", "ci_log")), start=1
         )
-        evidence.extend(result.evidence_list)
+    ]
+    assert len(evidence) == 3
 
-    assert len(evidence) >= 3
     signatures = set()
     for permutation in itertools.permutations(evidence[:3]):
         renumbered = [
@@ -253,7 +267,9 @@ def test_severity_uses_the_incident_environment(corpus_eval):
     corpus_result, _, _ = corpus_eval
     by_id = corpus_result.by_id()
 
-    assert by_id["INC-FT001-01"].severity == "critical"  # production
+    # Sprint 6: FT001-01 بقت امتناع (مفيش دليل سياق)، فبنقيس على حادثة
+    # production لسه متشخّصة.
+    assert by_id["INC-FT001-06"].severity == "critical"  # production
     assert by_id["INC-FT001-03"].severity == "low"  # local
     assert by_id["INC-FT003-02"].severity == "medium"  # staging
 
@@ -282,3 +298,60 @@ def test_evaluate_incident_matches_run_corpus_for_one_incident(incidents):
     batch = run_corpus(pipeline, [incident])
 
     assert single.to_dict() == batch.results[0].to_dict()
+
+
+# =============================================================================
+# Sprint 6 — عقد أهلية FT001 على مستوى الـcorpus (ADR-0014)
+# =============================================================================
+
+ENV_DIFF_ONLY = """\
+diff --git a/.env b/.env
+index abc1234..def5678 100644
+--- a/.env
++++ b/.env
+@@ -1,3 +1,2 @@
+ DEBUG=true
+-PORT=8000
+ SECRET_KEY=xyz
+"""
+
+
+def test_env_diff_alone_cannot_produce_ft001():
+    """سطر .env محذوف لوحده مش دليل: مفيش lookup ولا سياق."""
+    result = build_pipeline().run(
+        PipelineInput(analysis_id="AR20261220-901", sources={"git_diff": ENV_DIFF_ONLY})
+    )
+    assert result.evidence_list == []
+    assert result.selected is None
+
+
+def test_decoy_01_and_ft001_04_abstain(corpus_eval):
+    """الحادثتين اللي كانوا بيتشخّصوا من دليل الـdiff لوحده."""
+    corpus_result, _, _ = corpus_eval
+    by_id = corpus_result.by_id()
+
+    assert by_id["INC-DECOY-01"].actual_outcome == "abstain"
+    assert by_id["INC-FT001-04"].actual_outcome == "abstain"
+
+
+def test_ft002_and_ft003_are_unchanged(corpus_eval):
+    """FT002/FT003 زي ما هم بالحرف — Sprint 6 مش بيلمسهم."""
+    corpus_result, _, _ = corpus_eval
+    by_id = corpus_result.by_id()
+
+    expected = {
+        "INC-FT002-01": ("FT002", 0.55),
+        "INC-FT002-02": ("FT002", 0.55),
+        "INC-FT002-03": ("FT002", 0.55),
+        "INC-FT002-04": ("FT002", 0.90),
+        "INC-FT002-05": (None, None),
+        "INC-FT002-06": ("FT002", 0.90),
+        "INC-FT003-01": ("FT003", 0.60),
+        "INC-FT003-02": ("FT003", 0.60),
+        "INC-FT003-03": ("FT003", 0.60),
+        "INC-FT003-04": ("FT003", 0.95),
+    }
+    for incident_id, (failure_type_id, confidence) in expected.items():
+        result = by_id[incident_id]
+        assert result.actual_failure_type_id == failure_type_id, incident_id
+        assert result.confidence == confidence, incident_id

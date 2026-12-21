@@ -19,7 +19,15 @@ from rca_request.rca_request_builder import (
 from validation.final_rca_validator import FinalRCAValidator, FinalRCAValidationError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MISSING_ENV_TRACEBACK = "KeyError: 'PORT'\n"
+# Sprint 6: رسالة KeyError لوحدها بقت غير كافية (unknown)، فالـfixture بقى
+# stderr حقيقي لخدمة فشلت وقت الإقلاع.
+MISSING_ENV_TRACEBACK = (
+    "Traceback (most recent call last):\n"
+    '  File "app.py", line 42, in <module>\n'
+    "    port = os.environ['PORT']\n"
+    "KeyError: 'PORT'\n"
+    "ERROR:    Application startup failed. Exiting.\n"
+)
 MISSING_ENV_GIT_DIFF = "diff --git a/.env b/.env\n-PORT=8000\n"
 
 

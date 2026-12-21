@@ -105,7 +105,11 @@ def test_path_outside_allowed_roots_is_rejected(make_server, tmp_path):
     # ملف الـ traceback بدل ما يفشل عند فحص المستودع نفسه.
     subprocess.run(["git", "init", "-q", str(allowed)], check=True, capture_output=True)
     outside = tmp_path / "outside.txt"
-    outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    outside.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     base_url = make_server(token="s3cret", allowed_roots=(allowed.resolve(),))
     status, body = _post(
@@ -212,7 +216,11 @@ def test_invalid_token_is_401(make_server, tmp_path):
 def test_valid_token_reaches_the_analysis(make_server, tmp_path):
     base_url, root = _token_server(make_server, tmp_path)
     log = root / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     status, body = _post(
         base_url,
         {"repo": str(_repo(root)), "environment": "local", "traceback": str(log), "no_diff": True},
@@ -339,7 +347,11 @@ def test_startup_prints_roots_and_token_path_but_never_the_token(monkeypatch, ca
 def test_absolute_path_outside_allowed_roots_is_denied(make_server, tmp_path):
     base_url, root = _token_server(make_server, tmp_path)
     outside = tmp_path / "outside.log"
-    outside.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    outside.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     status, body = _post(
         base_url,
@@ -541,7 +553,11 @@ def test_web_reads_sources_through_the_access_policy(monkeypatch, tmp_path):
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
     log = root / "traceback.log"
-    log.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    log.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     settings = web_app.WebSettings(host="127.0.0.1", token="t", allowed_roots=(root,))
     result = web_app.analyze_incident(

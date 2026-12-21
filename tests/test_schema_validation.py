@@ -26,11 +26,13 @@ RULES_CONFIG_PATH = PROJECT_ROOT / "rules" / "rules.config.json"
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 SCHEMAS_DIR = PROJECT_ROOT / "schemas"
 
+# Sprint 6: stderr بتاع خدمة فشلت وقت الإقلاع (دليل سياق إيجابي، ADR-0014).
 MISSING_ENV_TRACEBACK = """\
 Traceback (most recent call last):
   File "app.py", line 42, in <module>
     port = os.environ['PORT']
 KeyError: 'PORT'
+ERROR:    Application startup failed. Exiting.
 """
 
 MISSING_ENV_GIT_DIFF = """\

@@ -271,7 +271,11 @@ def test_cli_rejects_short_option_like_commit(real_git_repo, capsys):
 
 def test_cli_still_analyzes_a_valid_commit(real_git_repo, tmp_path, capsys):
     traceback_file = tmp_path / "real_traceback.txt"
-    traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    traceback_file.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     sha = _collector(real_git_repo).resolve_commit_sha("HEAD")
 
     parser = build_arg_parser()
@@ -316,7 +320,11 @@ def test_api_rejects_option_like_commit_even_with_no_diff(web_server, real_git_r
 
 def test_api_still_analyzes_a_valid_commit(web_server, real_git_repo, tmp_path):
     traceback_file = tmp_path / "real_traceback.txt"
-    traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    traceback_file.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
     sha = _collector(real_git_repo).resolve_commit_sha("HEAD")
 
     status, body = _post(
