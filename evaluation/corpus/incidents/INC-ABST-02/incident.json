@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-ABST-02",
+  "description": "خطأ TypeError في معالج HTTP بسبب body فاضي، والنوع ده مش موجود في الـtaxonomy.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "عطل حقيقي لكن نوعه مش موجود في الـtaxonomy (مش FT001-FT010)، فالنظام مش قادر يسميه. الامتناع صح، وأي تشخيص هنا هيبقى تخمين.",
+  "tags": [
+    "genuine_abstention",
+    "out_of_taxonomy"
+  ]
+}

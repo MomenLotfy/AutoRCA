@@ -1,0 +1,5 @@
+Run pip install optional-metrics || true
+2026-03-02T08:11:20.004Z  ERROR: Could not find a version that satisfies the requirement optional-metrics
+2026-03-02T08:11:20.004Z  ModuleNotFoundError: No module named 'optional_metrics'
+2026-03-02T08:11:20.004Z  step marked optional, continuing
+2026-03-02T08:11:21.118Z  build finished successfully

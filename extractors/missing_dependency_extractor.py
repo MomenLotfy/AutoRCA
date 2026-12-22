@@ -4,6 +4,7 @@ import re
 from typing import List, Optional, Tuple
 
 from extractors.base import BaseExtractor, ExtractionContext, Location, Observation
+from extractors.frame_paths import is_library_frame
 from extractors.registry import ExtractorMetadata, registry
 
 _PYTHON_MODULE_NOT_FOUND_PATTERN = re.compile(
@@ -15,6 +16,8 @@ _PYTHON_MODULE_NOT_FOUND_PATTERN = re.compile(
 _NODE_MODULE_NOT_FOUND_PATTERN = re.compile(
     r"Cannot find module\s+['\"](?P<module>[^'\"]+)['\"]"
 )
+
+_TRACEBACK_HEADER = "Traceback (most recent call last)"
 
 _TRACEBACK_FRAME_PATTERN = re.compile(
     r'File\s+"(?P<file>[^"]+)",\s+line\s+(?P<line>\d+)'
@@ -88,8 +91,22 @@ class MissingDependencyTracebackExtractor(BaseExtractor):
         preceding_text = raw_content[:match_start_index]
         frames = list(_TRACEBACK_FRAME_PATTERN.finditer(preceding_text))
         if frames:
-            last_frame = frames[-1]
-            return last_frame.group("file"), int(last_frame.group("line"))
+            block_start = preceding_text.rfind(_TRACEBACK_HEADER)
+            scoped_text = (
+                preceding_text[block_start:] if block_start != -1 else preceding_text
+            )
+            scoped_frames = list(_TRACEBACK_FRAME_PATTERN.finditer(scoped_text))
+            if not scoped_frames:
+                scoped_frames = frames
+            application_frames = [
+                frame
+                for frame in scoped_frames
+                if not is_library_frame(frame.group("file"))
+            ]
+            chosen_frame = (
+                application_frames[-1] if application_frames else scoped_frames[-1]
+            )
+            return chosen_frame.group("file"), int(chosen_frame.group("line"))
 
         following_text = raw_content[match_start_index:]
         require_stack_match = _NODE_REQUIRE_STACK_FILE_PATTERN.search(following_text)

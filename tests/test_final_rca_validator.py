@@ -24,11 +24,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RULES_CONFIG_PATH = PROJECT_ROOT / "rules" / "rules.config.json"
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
+# Sprint 6: stderr بتاع خدمة فشلت وقت الإقلاع (دليل سياق إيجابي، ADR-0014).
 MISSING_ENV_TRACEBACK = """\
 Traceback (most recent call last):
   File "app.py", line 42, in <module>
     port = os.environ['PORT']
 KeyError: 'PORT'
+ERROR:    Application startup failed. Exiting.
 """
 
 MISSING_ENV_GIT_DIFF = """\
@@ -106,7 +108,8 @@ def valid_final_rca(rca_request) -> Dict[str, object]:
         "confidence": rca_request["confidence"],
         "explanation": {
             "summary": "Missing PORT environment variable caused the crash.",
-            "reasoning": f"{evidence_ids[0]} shows a KeyError for PORT, confirmed by {evidence_ids[1]} in the diff.",
+            # Sprint 6: الدليل المؤهل الوحيد هو الـtraceback (الـdiff مش دليل).
+            "reasoning": f"{evidence_ids[0]} shows a KeyError for PORT.",
             "cited_evidence_ids": evidence_ids,
         },
         "fix": {

@@ -25,17 +25,33 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
+from access import AccessDenied, AccessPolicy, ResourceTooLarge
+from access.platform import ensure_supported_platform
+from access import PlatformUnsupported
 from collectors.file_collector import FileCollector, FileCollectorError
-from collectors.git_collector import GitCollector, GitCollectorError
+from collectors.git_collector import (
+    GitCollector,
+    GitCollectorError,
+    GitRefValidationError,
+    validate_commit_ref,
+)
 from pipeline import AnalysisPipeline, PipelineInput
+from redaction import install_log_filter, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+VERSION = "0.1.0"
+
+# نفس سقوف المواصفات (§٣.٤): 8 MB افتراضيًا، و64 MB سقف صلب.
+DEFAULT_MAX_FILE_BYTES = 8 * 1024 * 1024
+MAX_FILE_BYTES_CEILING = 64 * 1024 * 1024
 DEFAULT_RULES_CONFIG = PROJECT_ROOT / "rules" / "rules.config.json"
 DEFAULT_TAXONOMY = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
@@ -44,12 +60,54 @@ class CLIError(RuntimeError):
     pass
 
 
+def _print_error(message: str) -> None:
+    """
+    رسالة خطأ على stderr بعد تنقية مركزية.
+
+    نفس محرك التنقية اللي بيستخدمه web_app — مش نسخة أضعف للـCLI، عشان أي
+    سر جاي في نص استثناء (حتى لو متسلسل) ما يوصلش للطرفية أو للسجلات.
+    """
+    print(redact_text(message), file=sys.stderr)
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="autorca")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"autorca {VERSION}",
+        help="Print the version and exit.",
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     analyze = subparsers.add_parser("analyze", help="Analyze a real incident from local sources.")
     analyze.add_argument("--repo", required=True, help="Path to a local git repository.")
+    analyze.add_argument(
+        "--allow-root",
+        action="append",
+        default=None,
+        metavar="PATH",
+        dest="allow_roots",
+        help=(
+            "A directory the tool may read from. Repeatable. Defaults to --repo only; "
+            "nothing else is readable unless it is listed here."
+        ),
+    )
+    analyze.add_argument(
+        "--max-file-bytes",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Largest file read, in bytes (default: AUTORCA_MAX_FILE_BYTES or 8 MB; "
+            "hard ceiling 64 MB)."
+        ),
+    )
+    analyze.add_argument(
+        "--print-roots",
+        action="store_true",
+        help="Print the allowed roots for this command and exit.",
+    )
     analyze.add_argument("--environment", required=True, choices=["local", "staging", "production"])
     analyze.add_argument("--commit", default=None, help="Commit SHA to diff (defaults to last commit).")
     analyze.add_argument("--traceback", default=None, help="Path to a real traceback/log file.")
@@ -66,21 +124,74 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def collect_sources(args: argparse.Namespace, git_collector: GitCollector) -> dict:
+def _max_file_bytes(args: argparse.Namespace, env: dict | None = None) -> int:
+    """
+    ترتيب سقف الحجم: `--max-file-bytes` ثم `AUTORCA_MAX_FILE_BYTES` ثم 8 MB.
+    السقف الصلب 64 MB — قيمة أكبر بترفض، مش بتتقص.
+    """
+    env = dict(os.environ if env is None else env)
+    explicit = getattr(args, "max_file_bytes", None)
+    if explicit is not None:
+        value, source = explicit, "--max-file-bytes"
+    else:
+        raw = (env.get("AUTORCA_MAX_FILE_BYTES") or "").strip()
+        if not raw:
+            return DEFAULT_MAX_FILE_BYTES
+        try:
+            value = int(raw)
+        except ValueError:
+            raise CLIError(
+                "AUTORCA_MAX_FILE_BYTES must be a whole number of bytes."
+            ) from None
+        source = "AUTORCA_MAX_FILE_BYTES"
+    if value < 1 or value > MAX_FILE_BYTES_CEILING:
+        raise CLIError(
+            f"{source} must be between 1 and {MAX_FILE_BYTES_CEILING} bytes, got {value}."
+        )
+    return value
+
+
+def build_policy(args: argparse.Namespace, env: dict | None = None) -> AccessPolicy:
+    """
+    بيبني سياسة الوصول مرة واحدة. الجذور = `--allow-root` لو اتحدد، وإلا
+    `--repo` نفسه. مفيش جذر مفتوح افتراضي، ومفيش fallback.
+    """
+    roots = list(getattr(args, "allow_roots", None) or [args.repo])
+    try:
+        return AccessPolicy.from_roots(roots, max_bytes=_max_file_bytes(args, env))
+    except ValueError:
+        raise CLIError(
+            "Every allowed root (--repo or --allow-root) must be an existing directory."
+        ) from None
+
+
+def _read_source(policy: AccessPolicy, requested: str) -> str:
+    """بيقرأ مصدرًا نصيًا من طبقة الوصول، وبيرجّع النص بس للمحرك."""
+    authorized = policy.open_text(requested)
+    try:
+        return FileCollector.collect(authorized)
+    finally:
+        os.close(authorized.fd)
+
+
+def collect_sources(args: argparse.Namespace, git_collector: GitCollector, policy: AccessPolicy) -> dict:
     sources: dict = {}
 
     if not args.no_diff:
         try:
             sources["git_diff"] = git_collector.collect_diff(commit=args.commit)
+        except GitRefValidationError as e:
+            # مدخل غير صالح مش "تحذير ونتخطى" — لازم يفشل بخطأ واضح.
+            raise CLIError(f"قيمة --commit غير صالحة: {e}") from e
         except GitCollectorError as e:
-            print(f"[warn] git diff collection skipped: {e}", file=sys.stderr)
+            _print_error(f"[warn] git diff collection skipped: {e}")
 
     if args.traceback:
-        sources["traceback"] = FileCollector.collect(args.traceback)
+        sources["traceback"] = _read_source(policy, args.traceback)
     if args.docker_log:
-        sources["docker_output"] = FileCollector.collect(args.docker_log)
+        sources["docker_output"] = _read_source(policy, args.docker_log)
     if args.ci_log:
-        sources["ci_log"] = FileCollector.collect(args.ci_log)
+        sources["ci_log"] = _read_source(policy, args.ci_log)
 
     if not sources:
         raise CLIError(
@@ -92,85 +203,122 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector) -> di
 
 
 def run_analyze(args: argparse.Namespace) -> int:
-    try:
-        git_collector = GitCollector(args.repo)
-    except GitCollectorError as e:
-        print(f"[error] {e}", file=sys.stderr)
-        return 1
-
-    try:
-        sources = collect_sources(args, git_collector)
-    except (CLIError, FileCollectorError) as e:
-        print(f"[error] {e}", file=sys.stderr)
-        return 1
-
-    try:
-        commit_sha = args.commit or git_collector.resolve_commit_sha()
-    except GitCollectorError:
-        commit_sha = None
-    try:
-        branch = git_collector.resolve_branch()
-    except GitCollectorError:
-        branch = "unknown"
-
-    pipeline = AnalysisPipeline.from_config_files(
-        rules_config_path=DEFAULT_RULES_CONFIG,
-        taxonomy_path=DEFAULT_TAXONOMY,
-    )
-    analysis_id = f"AR{_timestamp_id()}"
-    result = pipeline.run(PipelineInput(analysis_id=analysis_id, sources=sources))
-
-    if args.llm:
-        if result.selected is None:
-            print("[error] No root cause identified; LLM was not called.", file=sys.stderr)
-            return 2
+    if args.commit is not None:
         try:
-            builder = RCARequestBuilder(
-                rule_engine=pipeline._rule_engine,
-                scoring_engine=pipeline._scoring_engine,
-                taxonomy_index=pipeline._taxonomy_index,
-                rules_config=pipeline._rules_config,
-            )
-            request = builder.build(
-                analysis_id=result.analysis_id,
-                selected=result.selected,
-                all_hypotheses=result.hypotheses,
-                evidence_list=result.evidence_list,
-                repository_context=RepositoryContext(
-                    full_name=args.full_name or Path(args.repo).name,
-                    branch=branch,
-                    commit_sha=commit_sha or "unknown",
-                    environment=args.environment,
-                ),
-                diff_source=sources.get("git_diff"),
-                log_source=(
-                    sources.get("traceback")
-                    or sources.get("ci_log")
-                    or sources.get("docker_output")
-                ),
-            )
-            final_rca = LLMAnalysisService(
-                OpenAICompatibleLLMClient()
-            ).generate_validated(request)
-        except LLMClientError as e:
-            print(f"[error] {e}", file=sys.stderr)
+            args.commit = validate_commit_ref(args.commit)
+        except GitRefValidationError as e:
+            _print_error(f"[error] قيمة --commit غير صالحة: {e}")
             return 1
-        except Exception as e:
-            print(f"[error] LLM result rejected by FinalRCAValidator: {e}", file=sys.stderr)
+
+    try:
+        policy = build_policy(args)
+    except CLIError as e:
+        _print_error(f"[error] {e}")
+        return 1
+
+    with policy:
+        roots = policy.roots()
+        if getattr(args, "print_roots", False):
+            for root in roots:
+                print(root)
+            return 0
+
+        # سطر بدء التشغيل: الجذور والسقف ظاهرين قبل أي قراءة، وبنفس قناة
+        # الخطأ الوحيدة (فكل ما يظهر للمستخدم بيمر على التنقية المركزية).
+        _print_error(f"[info] allowed roots: {', '.join(roots)}")
+        _print_error(f"[info] max file bytes: {_max_file_bytes(args)}")
+
+        try:
+            repo_dir = policy.open_dir(args.repo)
+        except AccessDenied as e:
+            _print_error(f"[error] {e}")
             return 1
-        print(json.dumps(final_rca, ensure_ascii=False, indent=2))
-        return 0
+        # الـfd بتاع دليل المستودع بيتقفل في كل المسارات — نجاح أو فشل.
+        try:
+            try:
+                git_collector = GitCollector(repo_dir)
+            except GitCollectorError as e:
+                _print_error(f"[error] {e}")
+                return 1
 
-    confidence = None
-    if result.selected:
-        confidence = pipeline.compute_confidence(result.selected.score)
+            try:
+                sources = collect_sources(args, git_collector, policy)
+            except (CLIError, FileCollectorError) as e:
+                _print_error(f"[error] {e}")
+                return 1
+            except (AccessDenied, ResourceTooLarge) as e:
+                # رسالة موحدة واحدة: مفيش مسار ولا errno ولا فرق بين الأسباب.
+                _print_error(f"[error] {e}")
+                return 1
 
-    renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
-    report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
+            try:
+                commit_sha = args.commit or git_collector.resolve_commit_sha()
+            except GitCollectorError:
+                commit_sha = None
+            try:
+                branch = git_collector.resolve_branch()
+            except GitCollectorError:
+                branch = "unknown"
 
-    print(report)
-    return 0 if result.selected else 2
+            pipeline = AnalysisPipeline.from_config_files(
+                rules_config_path=DEFAULT_RULES_CONFIG,
+                taxonomy_path=DEFAULT_TAXONOMY,
+            )
+            analysis_id = f"AR{_timestamp_id()}"
+            result = pipeline.run(PipelineInput(analysis_id=analysis_id, sources=sources))
 
+            if args.llm:
+                if result.selected is None:
+                    _print_error("[error] No root cause identified; LLM was not called.")
+                    return 2
+                try:
+                    builder = RCARequestBuilder(
+                        rule_engine=pipeline._rule_engine,
+                        scoring_engine=pipeline._scoring_engine,
+                        taxonomy_index=pipeline._taxonomy_index,
+                        rules_config=pipeline._rules_config,
+                    )
+                    request = builder.build(
+                        analysis_id=result.analysis_id,
+                        selected=result.selected,
+                        all_hypotheses=result.hypotheses,
+                        evidence_list=result.evidence_list,
+                        repository_context=RepositoryContext(
+                            full_name=args.full_name or Path(args.repo).name,
+                            branch=branch,
+                            commit_sha=commit_sha or "unknown",
+                            environment=args.environment,
+                        ),
+                        diff_source=sources.get("git_diff"),
+                        log_source=(
+                            sources.get("traceback")
+                            or sources.get("ci_log")
+                            or sources.get("docker_output")
+                        ),
+                    )
+                    final_rca = LLMAnalysisService(
+                        OpenAICompatibleLLMClient()
+                    ).generate_validated(request)
+                except LLMClientError as e:
+                    _print_error(f"[error] {e}")
+                    return 1
+                except Exception as e:
+                    _print_error(f"[error] LLM result rejected by FinalRCAValidator: {e}")
+                    return 1
+                print(json.dumps(final_rca, ensure_ascii=False, indent=2))
+                return 0
+
+            confidence = None
+            if result.selected:
+                confidence = pipeline.compute_confidence(result.selected.score)
+
+            renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
+            report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
+
+            print(report)
+            return 0 if result.selected else 2
+        finally:
+            os.close(repo_dir.fd)
 
 def _timestamp_id() -> str:
     import datetime as dt
@@ -179,8 +327,17 @@ def _timestamp_id() -> str:
 
 
 def main(argv=None) -> int:
+    install_log_filter()
     parser = build_arg_parser()
+    # --help و --version بيخرجوا جوه parse_args، فالنظام غير المدعوم لسه
+    # بيقدر يطبعهم. الرفض بيحصل بعد كده، قبل أي قراءة إعداد أو فتح ملف.
     args = parser.parse_args(argv)
+
+    try:
+        ensure_supported_platform()
+    except PlatformUnsupported as exc:
+        _print_error(f"[error] {exc}")
+        return 2
 
     if args.command == "analyze":
         return run_analyze(args)

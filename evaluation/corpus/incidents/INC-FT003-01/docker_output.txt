@@ -1,0 +1,7 @@
+> app@1.0.0 start
+> node server.js
+
+Error: listen EADDRINUSE: address already in use :::8000
+    at Server.setupListenHandle [as _listen2] (net.js:1330:16)
+    at listenInCluster (net.js:1378:12)
+    at Server.listen (net.js:1466:7)

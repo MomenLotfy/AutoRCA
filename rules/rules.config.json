@@ -1,13 +1,16 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v1",
+  "config_id": "rules-config-v2",
 
   "classification_rules": [
     {
       "id": "CR001",
       "observation_kind": "key_error",
       "source": "traceback",
-      "conditions": [],
+      "conditions": [
+        { "field": "data.lookup_kind", "matches": "^env_lookup$" },
+        { "field": "data.context_kind", "matches": "^(production|test_failed)$" }
+      ],
       "produces_failure_type_id": "FT001",
       "classification_method": "rule",
       "description": "أي KeyError في الـ traceback يُصنَّف مباشرة كدليل على متغير بيئة مفقود."
@@ -18,11 +21,13 @@
       "source": "git_diff",
       "conditions": [
         { "field": "location.file", "matches": "(^|/)\\.env($|\\.[a-zA-Z]+$)" },
-        { "field": "data.line_content", "matches": "^[A-Z_][A-Z0-9_]*\\s*=" }
+        { "field": "data.line_content", "matches": "^[A-Z_][A-Z0-9_]*\\s*=" },
+        { "field": "data.lookup_kind", "matches": "^env_lookup$" },
+        { "field": "data.context_kind", "matches": "^(production|test_failed)$" }
       ],
       "produces_failure_type_id": "FT001",
       "classification_method": "pattern",
-      "description": "سطر أُزيل من ملف .env ويطابق نمط KEY=VALUE يُصنَّف كدليل مؤيّد إضافي على فقدان متغير بيئة."
+      "description": "سطر أُزيل من ملف .env ويطابق نمط KEY=VALUE. دليل مؤيّد فقط: لا يصدر FT001 من تلقاء نفسه، لأن نفس شروط أهلية FT001 (lookup_kind + context_kind) مطلوبة، وسطر الـdiff ما بيحملهمش."
     },
     {
       "id": "CR003",
@@ -57,7 +62,10 @@
       "id": "CR006",
       "observation_kind": "key_error",
       "source": "docker_output",
-      "conditions": [],
+      "conditions": [
+        { "field": "data.lookup_kind", "matches": "^env_lookup$" },
+        { "field": "data.context_kind", "matches": "^(production|test_failed)$" }
+      ],
       "produces_failure_type_id": "FT001",
       "classification_method": "rule",
       "description": "أي KeyError يظهر داخل مخرجات Docker (traceback التطبيق الذي طُبع في stdout/stderr للـ container) يُصنَّف مباشرة كدليل على متغير بيئة مفقود."
@@ -66,7 +74,10 @@
       "id": "CR007",
       "observation_kind": "key_error",
       "source": "ci_log",
-      "conditions": [],
+      "conditions": [
+        { "field": "data.lookup_kind", "matches": "^env_lookup$" },
+        { "field": "data.context_kind", "matches": "^(production|test_failed)$" }
+      ],
       "produces_failure_type_id": "FT001",
       "classification_method": "rule",
       "description": "أي KeyError يظهر داخل سجل CI يُصنَّف مباشرة كدليل على متغير بيئة مفقود."
@@ -80,12 +91,14 @@
   },
 
   "corroboration_rules": {
-    "description": "أول دليل يصل لفرضية (بصرف النظر عن ترتيب المصادر في sources dict) ياخذ الوزن الأساسي من hypothesis_rules، وأي دليل إضافي بعده من classification_rule مختلفة يضيف وزن تعزيز من الجدول تحت. الجدول متماثل (Symmetric) عمدًا: كل قاعدة مشاركة في corroboration لها نفس وزن 0.35 سواء وصلت أولى أو ثانية، عشان النتيجة النهائية لا تعتمد على ترتيب تشغيل الـ Extractors أو ترتيب مفاتيح sources dict.",
+    "description": "أول دليل يصل لفرضية (بصرف النظر عن ترتيب المصادر في sources dict) ياخذ الوزن الأساسي من hypothesis_rules، وأي دليل إضافي بعده من classification_rule مختلفة يضيف وزن تعزيز من الجدول تحت، بحد أقصى max_total_additional_weight للفرضية الواحدة. الجدول متماثل (Symmetric) عمدًا: كل قاعدة مشاركة في corroboration لها نفس وزن 0.35 سواء وصلت أولى أو ثانية، عشان النتيجة النهائية لا تعتمد على ترتيب تشغيل الـ Extractors أو ترتيب مفاتيح sources dict. الحد الأقصى يمنع الثقة من الوصول إلى 1.0 من حادثة واحدة ضعيفة.",
+    "max_total_additional_weight": 0.35,
     "additional_evidence_weight": {
       "CR001": 0.35,
       "CR002": 0.35,
       "CR003": 0.35,
       "CR004": 0.35,
+      "CR005": 0.35,
       "CR006": 0.35,
       "CR007": 0.35
     }

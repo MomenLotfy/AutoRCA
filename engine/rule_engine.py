@@ -84,6 +84,11 @@ class RuleEngine:
         # تلك القاعدة. أي دليل يصل بعد ذلك للفرضية نفسها يُعامَل كدليل
         # تعزيز، بوزنه الخاص المُشتق من classification_rule_id الخاص به.
         has_received_base_evidence: Dict[str, bool] = {}
+        # مجموع أوزان التعزيز المستهلكة لكل فرضية. السقف
+        # (max_total_additional_weight) يمنع حادثة واحدة فيها عدة أدلة من
+        # رفع الثقة إلى 1.0: الأدلة الإضافية تتقاسم ميزانية واحدة.
+        corroboration_used: Dict[str, float] = {}
+        max_total_corroboration = float(self._corroboration_rules["max_total_additional_weight"])
 
         for evidence in evidence_list:
             failure_type_id = evidence["failure_type_id"]
@@ -104,9 +109,15 @@ class RuleEngine:
                 if is_first_for_hypothesis:
                     weight = base_weight
                 else:
-                    weight = self._corroboration_rules["additional_evidence_weight"].get(
-                        classification_rule_id, 0.0
+                    configured_weight = float(
+                        self._corroboration_rules["additional_evidence_weight"].get(
+                            classification_rule_id, 0.0
+                        )
                     )
+                    already_used = corroboration_used.get(hypothesis_id, 0.0)
+                    remaining_budget = max(0.0, max_total_corroboration - already_used)
+                    weight = min(configured_weight, remaining_budget)
+                    corroboration_used[hypothesis_id] = already_used + weight
 
                 signed_weight = weight if relation == "supports" else -weight
                 raw_scores[hypothesis_id] = raw_scores.get(hypothesis_id, 0.0) + signed_weight

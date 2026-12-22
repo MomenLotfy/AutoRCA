@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-04",
+  "description": "بعد كوميت شال PORT من .env، الخدمة بقت بتفشل بـKeyError على نفس المتغير.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt",
+    "git_diff": "git_diff.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error",
+        "file": "/srv/app/main.py",
+        "line": 18
+      },
+      {
+        "source": "git_diff",
+        "kind": "diff_removed_line",
+        "file": ".env"
+      }
+    ]
+  },
+  "rationale": "حالة تعزيز (corroboration): نفس العطل بدليلين من قاعدتين مختلفتين (CR001 وCR002)، فالمتوقع درجة أعلى من الدليل الواحد.",
+  "tags": [
+    "supported",
+    "ft001",
+    "corroboration"
+  ]
+}

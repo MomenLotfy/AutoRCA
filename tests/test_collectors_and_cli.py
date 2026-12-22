@@ -10,11 +10,13 @@ GitCollector/FileCollector/CLI عليه فعليًا — بدون أي بيان�
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from access import AccessDenied, AccessPolicy
 from collectors.file_collector import FileCollector, FileCollectorError
 from collectors.git_collector import GitCollector, GitCollectorError
 from cli.main import build_arg_parser, run_analyze
@@ -50,56 +52,84 @@ def real_git_repo(tmp_path) -> Path:
 
 
 def test_git_collector_returns_real_diff_for_last_commit(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     diff = collector.collect_diff()
     assert "-PORT=8000" in diff
     assert "diff --git" in diff
 
 
 def test_git_collector_returns_real_diff_for_specific_commit(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     commit_sha = collector.resolve_commit_sha("HEAD")
     diff = collector.collect_diff(commit=commit_sha)
     assert "-PORT=8000" in diff
 
 
 def test_git_collector_rejects_invalid_repo_path(tmp_path):
-    with pytest.raises(GitCollectorError, match="غير موجود"):
-        GitCollector(str(tmp_path / "does-not-exist"))
+    # المسار الغائب بيترفض في طبقة الوصول قبل ما الـcollector يتعمل.
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(AccessDenied):
+            policy.open_dir(str(tmp_path / "does-not-exist"))
 
 
 def test_git_collector_rejects_non_git_directory(tmp_path):
     plain_dir = tmp_path / "not_a_repo"
     plain_dir.mkdir()
-    with pytest.raises(GitCollectorError, match="ليس git repository"):
-        GitCollector(str(plain_dir))
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(GitCollectorError):
+            GitCollector(policy.open_dir(str(plain_dir)))
 
 
 def test_git_collector_resolve_commit_and_branch(real_git_repo):
-    collector = GitCollector(str(real_git_repo))
+    policy = AccessPolicy.from_roots([str(real_git_repo.parent)], max_bytes=1024)
+    collector = GitCollector(policy.open_dir(str(real_git_repo)))
     sha = collector.resolve_commit_sha()
     assert len(sha) == 40  # SHA-1 كامل حقيقي من git، مش placeholder
     branch = collector.resolve_branch()
     assert branch  # اسم فرع حقيقي (master أو main حسب إعداد git المحلي)
 
 
+def _authorized(tmp_path, path):
+    """بيفتح ملف عبر طبقة الوصول ويرجّع (policy, authorized) للتنظيف."""
+    policy = AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024 * 1024)
+    return policy, policy.open_text(str(path))
+
+
 def test_file_collector_reads_real_file(tmp_path):
     f = tmp_path / "traceback.txt"
-    f.write_text("KeyError: 'PORT'\n", encoding="utf-8")
-    content = FileCollector.collect(str(f))
+    f.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
+    policy, authorized = _authorized(tmp_path, f)
+    try:
+        content = FileCollector.collect(authorized)
+    finally:
+        os.close(authorized.fd)
+        policy._close()
     assert "KeyError" in content
 
 
 def test_file_collector_rejects_missing_file(tmp_path):
-    with pytest.raises(FileCollectorError, match="غير موجود"):
-        FileCollector.collect(str(tmp_path / "nope.txt"))
+    # الملف الغائب بيترفض في طبقة الوصول، مش في الـcollector: رسالة موحدة.
+    with AccessPolicy.from_roots([str(tmp_path)], max_bytes=1024) as policy:
+        with pytest.raises(AccessDenied):
+            policy.open_text(str(tmp_path / "nope.txt"))
 
 
 def test_file_collector_rejects_empty_file(tmp_path):
     f = tmp_path / "empty.txt"
     f.write_text("", encoding="utf-8")
-    with pytest.raises(FileCollectorError, match="فاضي"):
-        FileCollector.collect(str(f))
+    policy, authorized = _authorized(tmp_path, f)
+    try:
+        with pytest.raises(FileCollectorError):
+            FileCollector.collect(authorized)
+    finally:
+        os.close(authorized.fd)
+        policy._close()
 
 
 # =============================================================================
@@ -109,12 +139,17 @@ def test_file_collector_rejects_empty_file(tmp_path):
 
 def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
     traceback_file = tmp_path / "real_traceback.txt"
-    traceback_file.write_text("KeyError: 'PORT'\n", encoding="utf-8")
+    traceback_file.write_text("Traceback (most recent call last):\n"
+        '  File "/srv/app.py", line 12, in <module>\n'
+        '    port = os.environ["PORT"]\n'
+        "KeyError: 'PORT'\n"
+        "ERROR:    Application startup failed. Exiting.\n", encoding="utf-8")
 
     parser = build_arg_parser()
     args = parser.parse_args([
         "analyze",
         "--repo", str(real_git_repo),
+        "--allow-root", str(tmp_path),
         "--environment", "production",
         "--traceback", str(traceback_file),
     ])
@@ -124,10 +159,12 @@ def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
 
     assert exit_code == 0
     assert "Missing environment variable" in captured.out
-    assert "90%" in captured.out
-    assert "Git diff" in captured.out
+    # Sprint 6: الـgit_diff مابقاش دليلًا مؤهلًا لـFT001، فالثقة 55% مش 90%.
+    assert "55%" in captured.out
+    # Sprint 6: الـdiff بقى observation غير مؤهلة كدليل لـFT001، فقسم الـdiff
+    # في التقرير مش بيتولد في السيناريو ده (سلوك مقصود، ADR-0014).
     assert "Application traceback" in captured.out
-    assert "Related Change" in captured.out
+    assert "Git diff" not in captured.out
     assert "Deterministic placeholder" in captured.out
 
 
@@ -155,6 +192,7 @@ def test_cli_analyze_reports_no_root_cause_for_unrelated_traceback(real_git_repo
     args = parser.parse_args([
         "analyze",
         "--repo", str(real_git_repo),
+        "--allow-root", str(tmp_path),
         "--environment", "production",
         "--traceback", str(traceback_file),
         "--no-diff",

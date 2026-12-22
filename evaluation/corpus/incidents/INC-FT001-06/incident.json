@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-06",
+  "description": "نفس المتغير المفقود STRIPE_API_KEY ظاهر في مخرجات الحاوية وفي سجل CI بخطين مختلفين.",
+  "environment": "production",
+  "sources": {
+    "docker_output": "docker_output.txt",
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "key_error",
+        "file": "/app/app/payments.py",
+        "line": 12
+      },
+      {
+        "source": "ci_log",
+        "kind": "key_error"
+      }
+    ]
+  },
+  "rationale": "دليلان من مصدرين مختلفين (CR006 وCR007) على نفس المتغير: الحالة اللي المفروض تدّي تعزيز، لأن المصدرين مختلفين والسطرين مختلفين.",
+  "tags": [
+    "supported",
+    "ft001",
+    "corroboration"
+  ]
+}

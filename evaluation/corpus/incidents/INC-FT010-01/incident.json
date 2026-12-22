@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT010-01",
+  "description": "التطبيق مش قادر يقرا مفتاح TLS بسبب صلاحيات الملف.",
+  "environment": "production",
+  "sources": {
+    "traceback": "traceback.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "النوع FT010 (permission_error) planned. صلاحيات ناقصة على ملف، ومفيش قاعدة تصنيف له، فالمتوقع امتناع.",
+  "tags": [
+    "unsupported",
+    "ft010"
+  ]
+}
