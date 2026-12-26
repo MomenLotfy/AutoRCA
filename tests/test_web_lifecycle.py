@@ -868,14 +868,21 @@ def _sd_post_status(port: int, payload: dict) -> tuple[int, dict, dict]:
 
 def test_a_sigterm_during_an_active_analysis(tmp_path):
     server = _ShutdownServer(tmp_path)
-    in_flight = None
+    holders = []
+    stop = threading.Event()
     try:
         payload = _sd_payload(tmp_path)
-        in_flight = _ShutdownPartialRequest(server.port, payload)
 
-        # the request is really executing: it holds the connection and no
-        # response can arrive before the body is complete
-        time.sleep(0.2)
+        # the request is provably executing before the signal: every slot is
+        # held, which only happens for handlers that are inside do_POST
+        _fill_every_analysis_slot(server, payload, holders, stop)
+        # keep one request in flight for the rest of the test; the others have
+        # done their job as the synchronisation point
+        in_flight = holders[0]
+        for extra in holders[1:]:
+            extra.close()
+        holders = [in_flight]
+
         server.signal(signal.SIGTERM)
 
         begin = server.report("begin")
@@ -904,8 +911,9 @@ def test_a_sigterm_during_an_active_analysis(tmp_path):
         assert drain["llm_socket"] == "not_claimed"
         assert drain["subprocesses"] == "not_tracked"
     finally:
-        if in_flight is not None:
-            in_flight.close()
+        stop.set()
+        for holder in holders:
+            holder.close()
         server.stop()
 
 
@@ -986,12 +994,14 @@ def test_b_grace_expiry_with_a_request_that_outlives_it(tmp_path):
 
 def test_c_second_sigterm_expedites_the_shutdown(tmp_path):
     server = _ShutdownServer(tmp_path)
-    in_flight = None
+    holders = []
     stop = threading.Event()
     try:
         payload = _sd_payload(tmp_path)
-        in_flight = _ShutdownPartialRequest(server.port, payload)
-        in_flight.dribble(seconds=40, stop=stop)
+
+        # same synchronisation as Test B: the requests are provably active
+        # before any signal is sent
+        _fill_every_analysis_slot(server, payload, holders, stop)
 
         started = time.time()
         server.signal(signal.SIGTERM)
@@ -1013,8 +1023,8 @@ def test_c_second_sigterm_expedites_the_shutdown(tmp_path):
         assert elapsed < 12.0, f"the expedited path waited {elapsed:.1f}s; it must not"
     finally:
         stop.set()
-        if in_flight is not None:
-            in_flight.close()
+        for holder in holders:
+            holder.close()
         server.stop()
 """
 tests for the two remediation points, appended to the approved Sprint 8 file.
