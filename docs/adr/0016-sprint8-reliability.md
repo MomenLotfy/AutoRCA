@@ -20,9 +20,12 @@
 
 `engine/deadline.py` بيعرّف `Deadline` بـ`budget` افتراضي **120 ثانية**،
 و`timeout_for(stage, cap)` بترجّع `min(cap, remaining)`. الميزانية بتتعمل
-**مرة واحدة** عند حد الطلب (بداية `run_analyze` في الـCLI، وبعد المصادقة
-والـrate limit وقبل حجز الـslot في الـweb) وبتتمرر صريحًا لكل مرحلة — مفيش
-global ومفيش thread-local ومفيش إعادة ضبط لكل مرحلة.
+**مرة واحدة** عند حد الطلب: في الـCLI في أول `run_analyze`، وفي الـweb جوّه
+`_handle_analysis` بعد ما الطلب يتقبل (بعد المصادقة والـrate limit وحجز
+الـslot) — يعني الطلب المرفوض (401/429/503/413) ما بيستهلكش ميزانية أصلًا،
+وده اللي `tests/test_web_lifecycle.py::test_deadline_is_created_before_the_slot_is_acquired`
+بيتحقق منه. وبتتمرر صريحًا لكل مرحلة — مفيش global ومفيش thread-local ومفيش
+إعادة ضبط لكل مرحلة.
 
 `check(stage)` بترمي `DeadlineExceeded(stage, remaining)`، و`Cancelled(stage)`
 لو مؤشر الإلغاء اشتغل. الإلغاء بيتفحص **قبل** انتهاء الميزانية، فالخادم اللي
@@ -107,8 +110,10 @@ terminated`) وبيرمي `GitCollectorError` — مفيش أي سطر أو رد
 
 `validate_evidence_contract()` بتتحقق من كل عنصر دليل ضد
 `schemas/evidence.schema.json` **قبل** ما الـ`RuleEngine` تشوفه، وبترمي
-`EvidenceContractError` (عطل داخلي، مش مدخل مستخدم). الـschema ملف مجمّد:
-مفيش تعديل عليه، والتحقق هو اللي بيتغيّر.
+`EvidenceContractError` (عطل داخلي، مش مدخل مستخدم). الـschema **موصوف
+بإصدار** (`schema_version` في كل عنصر دليل)، وSprint 7 وسّعه (+6/−3: حقول
+الفرضية والدليل الجديدة)، وSprint 8 **ما عدّلوش**: اللي اتغيّر هو التحقق اللي
+بيقرأ منه، مش الملف.
 
 **استثناء واحد موثّق:** صيغة `analysis_id` ملك المستدعي — الإنتاج بيستخدم
 `AR########-###` والـevaluation harness بيستخدم معرّفات الـcorpus (`INC-…`).
