@@ -1,11 +1,30 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, List, Optional
+import json
+from dataclasses import dataclass, replace
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from config.rules_config import RulesConfig
+from engine.decision import (
+    STATUS_ABSTAINED,
+    STATUS_DIAGNOSED,
+    STATUS_UNSUPPORTED,
+    Decision,
+    REASON_AMBIGUOUS_EVIDENCE,
+    REASON_CONFLICTING_EVIDENCE,
+    REASON_INCOMPLETE_ANALYSIS,
+    REASON_INSUFFICIENT_EVIDENCE,
+    REASON_NO_MATCHING_EVIDENCE,
+    REASON_UNSUPPORTED_FAILURE_TYPE,
+    ExtractionFailure,
+    human_detail,
+)
 
 Evidence = Dict[str, object]
+
+POLARITY_SUPPORTS = "supports"
+POLARITY_CONTRADICTS = "contradicts"
+PROVEN_CONTEXT_KINDS: Tuple[str, ...] = ("production", "test_failed")
 
 
 @dataclass(frozen=True)
@@ -53,15 +72,20 @@ class RuleEngine:
         self._severity_policy: dict = rules_config.severity_policy
         self._hypotheses_catalog: Dict[str, dict] = rules_config.hypotheses_catalog
         self._classification_rules: List[dict] = rules_config.classification_rules
+        self._sufficiency_policy: dict = rules_config.sufficiency_policy
+        self._public_id_to_key: Dict[str, str] = {
+            entry["public_id"]: key for key, entry in self._hypotheses_catalog.items()
+        }
         # لا يوجد أي تحقق بنيوي هنا — RulesConfig.from_dict/from_file يضمن
         # أن public_id لكل فرضية موجود، صالح، وفريد قبل وصول الكائن لهذا
         # الملف، فلا داعي لتكرار التحقق في كل طبقة تستهلك RulesConfig.
 
     def build_hypotheses(self, analysis_id: str, evidence_list: List[Evidence]) -> List[Hypothesis]:
-        if not evidence_list:
+        supporting = [e for e in evidence_list if _polarity(e) == POLARITY_SUPPORTS]
+        if not supporting:
             return []
 
-        links_by_hypothesis, raw_scores = self._accumulate_scores(evidence_list)
+        links_by_hypothesis, raw_scores = self._accumulate_scores(supporting)
 
         hypotheses = [
             self._build_hypothesis(
@@ -74,6 +98,137 @@ class RuleEngine:
         ]
 
         return self._apply_decision_rules(hypotheses)
+
+    # ------------------------------------------------------------------
+    # القرار الموحّد: الوجود ≠ الكفاية، والترتيب ≠ إثبات
+    # ------------------------------------------------------------------
+
+    def decide(
+        self,
+        analysis_id: str,
+        evidence_list: List[Evidence],
+        *,
+        extraction_failures: Sequence[ExtractionFailure] = (),
+        observations_present: bool = False,
+        unmapped_observations: bool = False,
+    ) -> Decision:
+        """
+        بيحوّل الأدلة لقرار واحد صريح. الترتيب بيحصل في build_hypotheses،
+        والكفاية والتناقض والغموض بيتقرروا هنا — في مكان واحد بس.
+        """
+        failures = tuple(extraction_failures)
+        supporting = [e for e in evidence_list if _polarity(e) == POLARITY_SUPPORTS]
+        contradicting = [e for e in evidence_list if _polarity(e) == POLARITY_CONTRADICTS]
+        hypotheses = self.build_hypotheses(analysis_id, evidence_list)
+
+        if not hypotheses:
+            status = STATUS_ABSTAINED
+            if not supporting and not contradicting:
+                if failures:
+                    reason = REASON_INCOMPLETE_ANALYSIS
+                elif not observations_present:
+                    reason = REASON_NO_MATCHING_EVIDENCE
+                elif unmapped_observations:
+                    # نوع العطل نفسه خارج التصنيف المدعوم: مش امتناع،
+                    # ده مدخل غير مدعوم (status=unsupported, exit 3).
+                    reason = REASON_UNSUPPORTED_FAILURE_TYPE
+                    status = STATUS_UNSUPPORTED
+                else:
+                    # النوع مدعوم والقاعدة موجودة، بس شروطها ما اتحققتش.
+                    reason = REASON_INSUFFICIENT_EVIDENCE
+            else:
+                reason = REASON_NO_MATCHING_EVIDENCE
+                if failures:
+                    reason = REASON_INCOMPLETE_ANALYSIS
+            return Decision(
+                status=status,
+                reason_code=reason,
+                candidates=(),
+                supporting_ids=tuple(str(e["id"]) for e in supporting),
+                contradicting_ids=tuple(str(e["id"]) for e in contradicting),
+                extraction_failures=failures,
+                detail=human_detail(reason),
+            )
+
+        ranked = list(hypotheses)
+        top = ranked[0]
+        second_score = ranked[1].score if len(ranked) > 1 else 0.0
+        top_key = self._public_id_to_key.get(top.id, top.id)
+        policy = self._policy_for(top_key)
+        evidence_by_id = {str(e["id"]): e for e in evidence_list}
+        top_supporting = [
+            evidence_by_id[link.evidence_id]
+            for link in top.links
+            if link.relation == POLARITY_SUPPORTS and link.evidence_id in evidence_by_id
+        ]
+
+        reason: Optional[str] = None
+
+        independent_supporting = _independent_evidence(top_supporting)
+        if len(independent_supporting) < int(policy["min_supporting_evidence"]):
+            reason = REASON_INSUFFICIENT_EVIDENCE
+        elif policy["requires_proven_context"] and not any(
+            str(e.get("data", {}).get("context_kind")) in PROVEN_CONTEXT_KINDS
+            for e in top_supporting
+        ):
+            reason = REASON_INSUFFICIENT_EVIDENCE
+
+        if reason is None:
+            decisive_negative = [
+                e
+                for e in contradicting
+                if e.get("target_hypothesis_id") == top_key
+                and float(e.get("weight", 0.0))
+                >= float(policy["min_negative_weight_ratio"]) * float(top.score)
+            ]
+            if decisive_negative:
+                reason = REASON_CONFLICTING_EVIDENCE
+
+        if reason is None:
+            min_gap = float(self._decision_rules["min_gap_between_top_two"])
+            if len(ranked) > 1 and (top.score - second_score) < min_gap:
+                reason = REASON_AMBIGUOUS_EVIDENCE
+
+        if reason is None and top.score < float(self._decision_rules["min_score_to_select"]):
+            reason = REASON_INSUFFICIENT_EVIDENCE
+
+        if reason is not None and failures and reason == REASON_INSUFFICIENT_EVIDENCE:
+            reason = REASON_INCOMPLETE_ANALYSIS
+
+        supporting_ids = tuple(str(e["id"]) for e in supporting)
+        contradicting_ids = tuple(str(e["id"]) for e in contradicting)
+
+        if reason is None:
+            return Decision(
+                status=STATUS_DIAGNOSED,
+                reason_code=None,
+                selected=top,
+                candidates=ranked,
+                supporting_ids=supporting_ids,
+                contradicting_ids=contradicting_ids,
+                extraction_failures=failures,
+                detail=f"Selected {top.failure_type_id} ({top.label}) with score {top.score}.",
+            )
+
+        demoted = [
+            replace(hyp, status="low_confidence") if hyp.status == "selected" else hyp
+            for hyp in ranked
+        ]
+        return Decision(
+            status=STATUS_ABSTAINED,
+            reason_code=reason,
+            selected=None,
+            candidates=demoted,
+            supporting_ids=supporting_ids,
+            contradicting_ids=contradicting_ids,
+            extraction_failures=failures,
+            detail=human_detail(reason),
+        )
+
+    def _policy_for(self, hypothesis_key: str) -> Dict[str, object]:
+        defaults = dict(self._sufficiency_policy["defaults"])
+        defaults.update(self._sufficiency_policy.get("per_hypothesis", {}).get(hypothesis_key, {}))
+        return defaults
 
     def _accumulate_scores(self, evidence_list: List[Evidence]):
         links_by_hypothesis: Dict[str, List[HypothesisLink]] = {}
@@ -212,3 +367,35 @@ class RuleEngine:
                 if context.get(context_key) != expected_value:
                     return False
         return True
+
+
+def _polarity(evidence: Evidence) -> str:
+    """الدليل المؤيد افتراضيًا؛ الدليل المعاكس لازم يقولها صريح."""
+    return str(evidence.get("polarity", POLARITY_SUPPORTS))
+
+
+def _independent_evidence(evidence_list: Sequence[Evidence]) -> List[Evidence]:
+    """
+    الدليل المكرر أو المرتبط مش تعزيز مستقل. الهوية هنا: نفس القاعدة على
+    نفس الموقع بنفس البيانات = نفس الدليل، حتى لو وصل بمعرّفين مختلفين.
+    """
+    seen: set[str] = set()
+    independent: List[Evidence] = []
+    for evidence in evidence_list:
+        fingerprint = json.dumps(
+            {
+                "rule": evidence.get("classification_rule_id"),
+                "failure_type_id": evidence.get("failure_type_id"),
+                "location": evidence.get("data", {}).get("file"),
+                "line": evidence.get("data", {}).get("line"),
+                "data": evidence.get("data"),
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        independent.append(evidence)
+    return independent

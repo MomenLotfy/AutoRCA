@@ -6,7 +6,7 @@
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v2",
+    "rules_config_id": "rules-config-v3",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
@@ -196,32 +196,21 @@
       "top_candidate": null
     },
     {
-      "actual_failure_type_id": "FT003",
-      "actual_outcome": "diagnose",
-      "actual_root_cause_label": "port_conflict",
-      "classification": "false_diagnosis",
-      "confidence": 0.6,
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
       "environment": "staging",
       "expected_failure_type_id": null,
       "expected_outcome": "abstain",
       "expected_root_cause_label": null,
-      "explanation": "متوقع امتناع والنظام اختار FT003 بثقة 0.60 من 1 دليل.",
+      "explanation": "امتناع كما هو متوقع: أعلى فرضية FT003 بدرجة 0.60 وحالتها low_confidence، فمفيش اختيار.",
       "incident_id": "INC-DECOY-04",
       "key_evidence_missing": [],
-      "selected_evidence": [
-        {
-          "classification_rule_id": "CR005",
-          "data": {
-            "port": 8080
-          },
-          "evidence_id": "E1",
-          "failure_type_id": "FT003",
-          "raw_reference": "EADDRINUSE: address already in use :::8080",
-          "source": "docker_output"
-        }
-      ],
-      "severity": "medium",
-      "status": "selected",
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
       "tags": [
         "decoy",
         "recovered"
@@ -242,7 +231,7 @@
         ],
         "failure_type_id": "FT003",
         "score": 0.6,
-        "status": "selected"
+        "status": "low_confidence"
       }
     },
     {
@@ -1282,7 +1271,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.6061,
+    "abstention_rate": 0.6364,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -1309,9 +1298,9 @@
         "wrong_type": 0
       },
       "decoy": {
-        "correct_abstention": 3,
+        "correct_abstention": 4,
         "correct_diagnosis": 0,
-        "false_diagnosis": 1,
+        "false_diagnosis": 0,
         "incidents": 4,
         "incorrect_abstention": 0,
         "wrong_type": 0
@@ -1477,9 +1466,9 @@
         "wrong_type": 0
       },
       "recovered": {
-        "correct_abstention": 0,
+        "correct_abstention": 1,
         "correct_diagnosis": 0,
-        "false_diagnosis": 1,
+        "false_diagnosis": 0,
         "incidents": 1,
         "incorrect_abstention": 0,
         "wrong_type": 0
@@ -1526,9 +1515,9 @@
       }
     },
     "classification_counts": {
-      "correct_abstention": 14,
+      "correct_abstention": 15,
       "correct_diagnosis": 12,
-      "false_diagnosis": 1,
+      "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
     },
@@ -1540,10 +1529,10 @@
         "incorrect": 0
       },
       "0.60": {
-        "accuracy": 0.75,
+        "accuracy": 1.0,
         "correct": 3,
-        "diagnoses": 4,
-        "incorrect": 1
+        "diagnoses": 3,
+        "incorrect": 0
       },
       "0.90": {
         "accuracy": 1.0,
@@ -1562,8 +1551,8 @@
       "ABSTAIN": {
         "FT001": 0,
         "FT002": 0,
-        "FT003": 1,
-        "NOT_DIAGNOSED": 14
+        "FT003": 0,
+        "NOT_DIAGNOSED": 15
       },
       "FT001": {
         "FT001": 3,
@@ -1584,13 +1573,13 @@
         "NOT_DIAGNOSED": 0
       }
     },
-    "correct_abstention_rate": 0.9333,
+    "correct_abstention_rate": 1.0,
     "decision_error_rate": 0.3333,
     "expected_abstain": 15,
     "expected_diagnose": 18,
-    "false_diagnosis_rate": 0.0667,
+    "false_diagnosis_rate": 0.0,
     "incorrect_abstention_rate": 0.3333,
-    "macro_f1_supported": 0.7812,
+    "macro_f1_supported": 0.8182,
     "per_type": {
       "FT001": {
         "f1": 0.5455,
@@ -1615,12 +1604,12 @@
         "true_positives": 5
       },
       "FT003": {
-        "f1": 0.8889,
+        "f1": 1.0,
         "failure_type_id": "FT003",
         "false_negatives": 0,
-        "false_positives": 1,
-        "precision": 0.8,
-        "predicted": 5,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 4,
         "recall": 1.0,
         "support": 4,
         "true_positives": 4

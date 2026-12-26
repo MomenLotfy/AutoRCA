@@ -202,4 +202,5 @@ def test_cli_analyze_reports_no_root_cause_for_unrelated_traceback(real_git_repo
     captured = capsys.readouterr()
 
     assert exit_code == 2
-    assert "No root cause identified" in captured.out
+    assert "Outcome: abstained" in captured.out
+    assert "NO_MATCHING_EVIDENCE" in captured.out

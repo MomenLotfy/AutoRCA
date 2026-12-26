@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v2",
+  "config_id": "rules-config-v3",
 
   "classification_rules": [
     {
@@ -117,6 +117,43 @@
     "clamp": { "min": 0.0, "max": 1.0 },
     "round_to": 2,
     "description": "raw score != confidence. تُنفَّذ في ScoringEngine كخطوة مستقلة بعد حساب score."
+  },
+
+  "contradiction_rules": [
+    {
+      "id": "CT001",
+      "observation_kind": "port_conflict_recovery",
+      "source": "docker_output",
+      "hypothesis_id": "RC_port_conflict",
+      "weight": 0.60,
+      "conditions": [
+        { "field": "data.recovered", "matches": "^true$" }
+      ],
+      "description": "تعارض منفذ اتعالج: نفس العملية جرّبت منفذ تاني ونجحت. ده دليل معاكس (contradicts) لـRC_port_conflict، مش دليل مؤيد لنوع فشل تاني، ومش بيصدر تشخيص بنفسه أبدًا."
+    }
+  ],
+
+  "sufficiency_policy": {
+    "description": "كفاية الدليل منفصلة عن وجوده وعن الترتيب. كل فرضية بتحدد متطلباتها: أقل عدد أدلة مؤيدة مستقلة، وهل لازم سياق مُثبت. الترتيب (score) مش إثبات كفاية، والـscore مش احتمال مُعاير.",
+    "defaults": {
+      "min_supporting_evidence": 1,
+      "requires_proven_context": false,
+      "min_negative_weight_ratio": 1.0
+    },
+    "per_hypothesis": {
+      "RC_missing_env": {
+        "min_supporting_evidence": 1,
+        "requires_proven_context": true
+      },
+      "RC_missing_dependency": {
+        "min_supporting_evidence": 1,
+        "requires_proven_context": false
+      },
+      "RC_port_conflict": {
+        "min_supporting_evidence": 1,
+        "requires_proven_context": false
+      }
+    }
   },
 
   "severity_policy": {

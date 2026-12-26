@@ -92,7 +92,7 @@ def test_cli_refuses_windows_before_reading_anything():
         FAKE_WINDOWS + "from cli.main import main;"
         "sys.exit(main(['analyze','--repo','/tmp','--environment','local','--no-diff']))"
     )
-    assert completed.returncode == 2
+    assert completed.returncode == 3
     assert MESSAGE in completed.stderr
     assert "Traceback" not in completed.stderr
 
@@ -102,7 +102,7 @@ def test_web_refuses_windows_before_reading_anything():
         FAKE_WINDOWS + "import web_app;"
         "sys.exit(web_app.main())"
     )
-    assert completed.returncode == 2
+    assert completed.returncode == 3
     assert MESSAGE in completed.stderr
     assert "Traceback" not in completed.stderr
 

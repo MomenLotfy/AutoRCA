@@ -17,6 +17,10 @@ from redaction import redact_text
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "final_rca.schema.json"
 
 
+class LLMOutputError(LLMClientError):
+    """Provider returned something structurally unusable (not a transport error)."""
+
+
 class OpenAICompatibleLLMClient:
     """OpenAI Chat Completions-compatible provider using only the standard library."""
 
@@ -92,7 +96,7 @@ class OpenAICompatibleLLMClient:
             content = provider_response["choices"][0]["message"]["content"]
             final_rca = json.loads(content) if isinstance(content, str) else content
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-            raise LLMClientError(
+            raise LLMOutputError(
                 f"LLM returned malformed structured output: {exc}"
             ) from exc
 

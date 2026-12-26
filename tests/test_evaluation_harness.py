@@ -69,31 +69,39 @@ def incidents():
 
 def _decision_signature(result) -> Tuple[object, ...]:
     selected = result.selected
+    hypotheses = tuple(
+        sorted(
+            (
+                hypothesis.failure_type_id,
+                hypothesis.score,
+                hypothesis.status,
+            )
+            for hypothesis in result.hypotheses
+        )
+    )
+    evidence = tuple(
+        sorted(
+            [
+                (
+                    item["failure_type_id"],
+                    item["classification_rule_id"],
+                    item["source"],
+                    json.dumps(item["data"], sort_keys=True, ensure_ascii=False),
+                )
+                for item in result.evidence_list
+            ],
+            # الأدلة المعاكسة مالهاش failure_type_id، فالمفتاح لازم يتحمل None.
+            key=repr,
+        )
+    )
     return (
         selected.failure_type_id if selected else None,
         selected.score if selected else None,
         selected.status if selected else None,
-        tuple(
-            sorted(
-                (
-                    hypothesis.failure_type_id,
-                    hypothesis.score,
-                    hypothesis.status,
-                )
-                for hypothesis in result.hypotheses
-            )
-        ),
-        tuple(
-            sorted(
-                (
-                    evidence["failure_type_id"],
-                    evidence["classification_rule_id"],
-                    evidence["source"],
-                    json.dumps(evidence["data"], sort_keys=True, ensure_ascii=False),
-                )
-                for evidence in result.evidence_list
-            )
-        ),
+        hypotheses,
+        evidence,
+        getattr(getattr(result, "decision", None), "status", None),
+        getattr(getattr(result, "decision", None), "reason_code", None),
     )
 
 

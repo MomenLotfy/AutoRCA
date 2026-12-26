@@ -58,15 +58,19 @@ def real_git_repo(tmp_path) -> Path:
 
 @pytest.fixture()
 def captured_argv(monkeypatch):
-    """بيلتقط argv بتاع كل subprocess.run من غير ما يغيّر النتيجة."""
+    """
+    بيلتقط argv بتاع كل عملية git من غير ما يغيّر النتيجة. من Sprint 8 الـ
+    collector بيستخدم Popen (عشان يقدر يقتل مجموعة العملية عند الـtimeout)،
+    فالالتقاط على نفس المسار اللي بينفّذ فعلًا.
+    """
     calls: list = []
-    real_run = subprocess.run
+    real_popen = subprocess.Popen
 
     def spy(args, *rest, **kwargs):
         calls.append(list(args) if isinstance(args, (list, tuple)) else args)
-        return real_run(args, *rest, **kwargs)
+        return real_popen(args, *rest, **kwargs)
 
-    monkeypatch.setattr(git_collector.subprocess, "run", spy)
+    monkeypatch.setattr(git_collector.subprocess, "Popen", spy)
     return calls
 
 

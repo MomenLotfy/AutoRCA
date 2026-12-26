@@ -32,6 +32,40 @@ _SOURCE_LABELS = {
 }
 
 
+_OUTCOME_HEADLINES = {
+    "NO_MATCHING_EVIDENCE": "No evidence matching a supported failure type was found.",
+    "INSUFFICIENT_EVIDENCE": (
+        "Evidence was found, but it does not meet the sufficiency requirements of the "
+        "matching rule."
+    ),
+    "AMBIGUOUS_EVIDENCE": (
+        "Several candidates are plausible and the evidence cannot distinguish between them."
+    ),
+    "CONFLICTING_EVIDENCE": (
+        "The leading candidate is contradicted by attributable evidence from the same analysis."
+    ),
+    "INCOMPLETE_ANALYSIS": (
+        "Required extraction did not complete, so the remaining evidence is not enough to decide."
+    ),
+    "UNSUPPORTED_FAILURE_TYPE": (
+        "A failure signature was observed, but its type is outside the supported taxonomy."
+    ),
+    "UNSUPPORTED_PLATFORM": "This platform is not supported by this version.",
+    "ANALYSIS_ERROR": "The analysis could not be completed safely.",
+}
+
+
+
+_EXTRACTION_LABELS = {
+    "completed_with_evidence": "completed with evidence",
+    "completed_without_evidence": "completed without evidence",
+    "failed": "failed - evidence not obtained (not evidence of absence)",
+    "skipped": "skipped (no source of this kind supplied)",
+    "cancelled_or_timed_out": (
+        "cancelled or timed out - evidence not obtained (not evidence of absence)"
+    ),
+}
+
 class IncidentReportRenderer:
     def __init__(self, fix_hints: Dict[str, str]) -> None:
         self._fix_hints = fix_hints
@@ -44,31 +78,65 @@ class IncidentReportRenderer:
         confidence: Optional[float] = None,
     ) -> str:
         if result.selected is None:
-            return redact_text(self._render_no_root_cause(result))
-
-        evidence_by_id = {e["id"]: e for e in result.evidence_list}
-        return redact_text(
-            self._render_selected(
+            body = self._render_no_root_cause(result)
+        else:
+            evidence_by_id = {e["id"]: e for e in result.evidence_list}
+            body = self._render_selected(
                 result.selected,
                 evidence_by_id=evidence_by_id,
                 commit_sha=commit_sha,
                 confidence=confidence,
             )
-        )
+
+        extraction = self._render_extraction(result)
+        return redact_text(f"{extraction}\n\n{body}" if extraction else body)
+
+    def _render_extraction(self, result: PipelineResult) -> str:
+        """
+        حالة كل extractor، في كل النتائج — مش بس لما القرار يكون امتناع.
+        الفشل بيتكتب صريح إنه "الدليل ما اتجابش" ومش دليل على غياب العطل.
+        """
+        entries = getattr(result, "extraction", ()) or ()
+        if not entries:
+            return ""
+        lines = ["Extraction"]
+        for entry in entries:
+            outcome = entry.get("outcome", "")
+            label = _EXTRACTION_LABELS.get(outcome, outcome)
+            detail = ""
+            if outcome == "failed" and entry.get("error_type"):
+                message = redact_text(str(entry.get("message", "")))
+                detail = f" ({entry['error_type']}: {message})"
+            lines.append(f"  - {entry.get('extractor_id')} [{entry.get('source')}]: {label}{detail}")
+        return "\n".join(lines)
 
     def _render_no_root_cause(self, result: PipelineResult) -> str:
+        decision = getattr(result, "decision", None)
+        reason = getattr(decision, "reason_code", None)
+        headline = _OUTCOME_HEADLINES.get(reason, "No root cause identified.")
+
         lines = [
             "Root Cause Analysis",
             "-" * 40,
             "",
-            "No root cause identified with sufficient confidence.",
+            headline,
         ]
+        if reason:
+            lines.append(f"Outcome: {getattr(decision, 'status', 'abstained')} ({reason})")
+        failures = getattr(decision, "extraction_failures", ()) or ()
+        if failures:
+            lines.append("")
+            lines.append("Extraction did not complete for:")
+            for failure in failures:
+                lines.append(
+                    f"  - {failure.extractor_id} ({failure.source}): {failure.error_type}"
+                )
         if result.hypotheses:
             lines.append("")
-            lines.append("Candidate hypotheses considered (none confident enough):")
+            lines.append("Candidate hypotheses considered (ranked, none accepted):")
             for h in result.hypotheses:
                 lines.append(f"  - {h.label}  (score={h.score}, status={h.status})")
-        else:
+        elif reason in (None, "NO_MATCHING_EVIDENCE"):
             lines.append("No matching evidence found in the provided inputs.")
         return "\n".join(lines)
 

@@ -138,14 +138,23 @@ def test_deterministic_rca_survives_an_llm_failure(tmp_path, monkeypatch):
         def generate_validated(self, request):
             return {"selected_hypothesis_id": "FT001", "explanation": "ok"}
 
+    class _UnusedClient:
+        """عميل مش بيستخدم (الخدمة مستبدلة)، بس بيقبل نفس وسيط الوقت الحقيقي."""
+
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
     with monkeypatch.context() as mp:
         # العميل بيتعمل قبل الخدمة، فبنستبدل الاتنين عشان ما يتطلبش credentials.
-        mp.setattr(web_app, "OpenAICompatibleLLMClient", object)
+        mp.setattr(web_app, "OpenAICompatibleLLMClient", _UnusedClient)
         mp.setattr(web_app, "LLMAnalysisService", _WorkingService)
         with_llm = web_app.analyze_incident(payload, settings)
 
     class _FailingClient:
         """عميل بيرمي خطأ مزود الموديل، من غير شبكة ولا credentials."""
+
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
 
         def generate(self, request):
             raise web_app.LLMClientError("provider unavailable")

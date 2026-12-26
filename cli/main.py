@@ -25,12 +25,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 from pathlib import Path
 
 from access import AccessDenied, AccessPolicy, ResourceTooLarge
 from access.platform import ensure_supported_platform
+from engine.deadline import Cancelled, Deadline, DeadlineExceeded
+
+LOG = logging.getLogger("autorca.cli")
 from access import PlatformUnsupported
 from collectors.file_collector import FileCollector, FileCollectorError
 from collectors.git_collector import (
@@ -52,6 +56,8 @@ VERSION = "0.1.0"
 # نفس سقوف المواصفات (§٣.٤): 8 MB افتراضيًا، و64 MB سقف صلب.
 DEFAULT_MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_FILE_BYTES_CEILING = 64 * 1024 * 1024
+REQUEST_BUDGET_SECONDS = 120.0
+LLM_TIMEOUT_SECONDS = 60.0
 DEFAULT_RULES_CONFIG = PROJECT_ROOT / "rules" / "rules.config.json"
 DEFAULT_TAXONOMY = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
@@ -203,6 +209,9 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector, polic
 
 
 def run_analyze(args: argparse.Namespace) -> int:
+    # One budget for the whole request, created before any work is done.
+    deadline = Deadline.start(REQUEST_BUDGET_SECONDS)
+
     if args.commit is not None:
         try:
             args.commit = validate_commit_ref(args.commit)
@@ -252,11 +261,11 @@ def run_analyze(args: argparse.Namespace) -> int:
                 return 1
 
             try:
-                commit_sha = args.commit or git_collector.resolve_commit_sha()
+                commit_sha = args.commit or git_collector.resolve_commit_sha(deadline=deadline)
             except GitCollectorError:
                 commit_sha = None
             try:
-                branch = git_collector.resolve_branch()
+                branch = git_collector.resolve_branch(deadline=deadline)
             except GitCollectorError:
                 branch = "unknown"
 
@@ -265,12 +274,17 @@ def run_analyze(args: argparse.Namespace) -> int:
                 taxonomy_path=DEFAULT_TAXONOMY,
             )
             analysis_id = f"AR{_timestamp_id()}"
-            result = pipeline.run(PipelineInput(analysis_id=analysis_id, sources=sources))
+            result = pipeline.run(
+                PipelineInput(analysis_id=analysis_id, sources=sources), deadline=deadline
+            )
 
             if args.llm:
-                if result.selected is None:
-                    _print_error("[error] No root cause identified; LLM was not called.")
-                    return 2
+                if not result.decision.diagnosed:
+                    reason = result.decision.reason_code
+                    _print_error(
+                        f"[error] No root cause identified ({reason}); LLM was not called."
+                    )
+                    return result.decision.exit_code
                 try:
                     builder = RCARequestBuilder(
                         rule_engine=pipeline._rule_engine,
@@ -297,8 +311,17 @@ def run_analyze(args: argparse.Namespace) -> int:
                         ),
                     )
                     final_rca = LLMAnalysisService(
-                        OpenAICompatibleLLMClient()
+                        OpenAICompatibleLLMClient(
+                            timeout_seconds=deadline.timeout_for(
+                                "llm", LLM_TIMEOUT_SECONDS
+                            )
+                        )
                     ).generate_validated(request)
+                except DeadlineExceeded:
+                    _print_error(
+                        "[error] The analysis exceeded its time budget during the LLM step."
+                    )
+                    return 1
                 except LLMClientError as e:
                     _print_error(f"[error] {e}")
                     return 1
@@ -316,7 +339,7 @@ def run_analyze(args: argparse.Namespace) -> int:
             report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
 
             print(report)
-            return 0 if result.selected else 2
+            return result.decision.exit_code
         finally:
             os.close(repo_dir.fd)
 
@@ -337,10 +360,28 @@ def main(argv=None) -> int:
         ensure_supported_platform()
     except PlatformUnsupported as exc:
         _print_error(f"[error] {exc}")
-        return 2
+        # 3 = unsupported platform, منفصل عن 2 = امتناع وعن 1 = فشل تحليل.
+        return 3
 
     if args.command == "analyze":
-        return run_analyze(args)
+        try:
+            return run_analyze(args)
+        except DeadlineExceeded:
+            # Budget exhausted before the deterministic decision existed.
+            _print_error("[error] The analysis exceeded its time budget.")
+            return 1
+        except Cancelled:
+            _print_error("[error] The analysis was cancelled.")
+            return 1
+        except KeyboardInterrupt:
+            _print_error("[error] Interrupted.")
+            return 130
+        except Exception as exc:  # noqa: BLE001 - the outer boundary of the CLI
+            # Full detail (type + traceback) goes to the filtered log only;
+            # the user gets one redacted line, never a traceback or a path.
+            LOG.exception("cli analysis failed: %s", type(exc).__name__)
+            _print_error(f"[error] Analysis failed ({type(exc).__name__}).")
+            return 1
 
     parser.print_help()
     return 1
