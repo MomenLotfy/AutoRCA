@@ -1,17 +1,18 @@
 {
   "corpus": {
-    "expected_abstain": 15,
-    "expected_diagnose": 18,
-    "incidents": 33
+    "expected_abstain": 16,
+    "expected_diagnose": 19,
+    "incidents": 35
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v3",
+    "rules_config_id": "rules-config-v4",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
       "FT002",
-      "FT003"
+      "FT003",
+      "FT011"
     ],
     "unsupported_failure_types": [
       "FT004",
@@ -1268,10 +1269,118 @@
         "ft010"
       ],
       "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": "FT011",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "container_memory_limit_oom",
+      "classification": "correct_diagnosis",
+      "confidence": 0.95,
+      "environment": "local",
+      "expected_failure_type_id": "FT011",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "container_memory_limit_oom",
+      "explanation": "النظام اختار FT011 (container_memory_limit_oom) بثقة 0.95، مطابق للـground truth.",
+      "incident_id": "INC-FT011-01",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR008",
+          "data": {
+            "container_id": "fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+            "container_name": "autorca-capture-oom",
+            "exit_code": "137",
+            "memcg_oom_proven": "true",
+            "started": 1798285693.4265935,
+            "time": 1798285694.0245464
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT011",
+          "raw_reference": "die exitCode=137 container=fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+          "source": "docker_events"
+        },
+        {
+          "classification_rule_id": "CR009",
+          "data": {
+            "container_id": "fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+            "matched_exit": "true",
+            "time": 1798285693.707387
+          },
+          "evidence_id": "E2",
+          "failure_type_id": "FT011",
+          "raw_reference": "1798285693.707387 host kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,mems_allowed=0,oom_memcg=/system.slice/docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,task_memcg=/system.slice/docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,task=python,pid=3618072,uid=0",
+          "source": "kernel_log"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft011",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.95,
+        "evidence": [
+          {
+            "classification_rule_id": "CR008",
+            "data": {
+              "container_id": "fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+              "container_name": "autorca-capture-oom",
+              "exit_code": "137",
+              "memcg_oom_proven": "true",
+              "started": 1798285693.4265935,
+              "time": 1798285694.0245464
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT011",
+            "raw_reference": "die exitCode=137 container=fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+            "source": "docker_events"
+          },
+          {
+            "classification_rule_id": "CR009",
+            "data": {
+              "container_id": "fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806",
+              "matched_exit": "true",
+              "time": 1798285693.707387
+            },
+            "evidence_id": "E2",
+            "failure_type_id": "FT011",
+            "raw_reference": "1798285693.707387 host kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,mems_allowed=0,oom_memcg=/system.slice/docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,task_memcg=/system.slice/docker-fd52286c7d0bbea80e2a815929312900b28a80c979d3a2115094816ee01ab806.scope,task=python,pid=3618072,uid=0",
+            "source": "kernel_log"
+          }
+        ],
+        "failure_type_id": "FT011",
+        "score": 0.95,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-FT011-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "decoy",
+        "ft011",
+        "real-recording"
+      ],
+      "top_candidate": null
     }
   ],
   "metrics": {
-    "abstention_rate": 0.6364,
+    "abstention_rate": 0.6286,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -1298,10 +1407,10 @@
         "wrong_type": 0
       },
       "decoy": {
-        "correct_abstention": 4,
+        "correct_abstention": 5,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 4,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1401,6 +1510,14 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "ft011": {
+        "correct_abstention": 1,
+        "correct_diagnosis": 1,
+        "false_diagnosis": 0,
+        "incidents": 2,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "genuine_abstention": {
         "correct_abstention": 4,
         "correct_diagnosis": 0,
@@ -1465,6 +1582,14 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "real-recording": {
+        "correct_abstention": 1,
+        "correct_diagnosis": 1,
+        "false_diagnosis": 0,
+        "incidents": 2,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "recovered": {
         "correct_abstention": 1,
         "correct_diagnosis": 0,
@@ -1475,9 +1600,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 12,
+        "correct_diagnosis": 13,
         "false_diagnosis": 0,
-        "incidents": 18,
+        "incidents": 19,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -1515,8 +1640,8 @@
       }
     },
     "classification_counts": {
-      "correct_abstention": 15,
-      "correct_diagnosis": 12,
+      "correct_abstention": 16,
+      "correct_diagnosis": 13,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -1542,8 +1667,8 @@
       },
       "0.95": {
         "accuracy": 1.0,
-        "correct": 1,
-        "diagnoses": 1,
+        "correct": 2,
+        "diagnoses": 2,
         "incorrect": 0
       }
     },
@@ -1552,34 +1677,45 @@
         "FT001": 0,
         "FT002": 0,
         "FT003": 0,
-        "NOT_DIAGNOSED": 15
+        "FT011": 0,
+        "NOT_DIAGNOSED": 16
       },
       "FT001": {
         "FT001": 3,
         "FT002": 0,
         "FT003": 0,
+        "FT011": 0,
         "NOT_DIAGNOSED": 5
       },
       "FT002": {
         "FT001": 0,
         "FT002": 5,
         "FT003": 0,
+        "FT011": 0,
         "NOT_DIAGNOSED": 1
       },
       "FT003": {
         "FT001": 0,
         "FT002": 0,
         "FT003": 4,
+        "FT011": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT011": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT011": 1,
         "NOT_DIAGNOSED": 0
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.3333,
-    "expected_abstain": 15,
-    "expected_diagnose": 18,
+    "decision_error_rate": 0.3158,
+    "expected_abstain": 16,
+    "expected_diagnose": 19,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.3333,
-    "macro_f1_supported": 0.8182,
+    "incorrect_abstention_rate": 0.3158,
+    "macro_f1_supported": 0.8637,
     "per_type": {
       "FT001": {
         "f1": 0.5455,
@@ -1613,9 +1749,20 @@
         "recall": 1.0,
         "support": 4,
         "true_positives": 4
+      },
+      "FT011": {
+        "f1": 1.0,
+        "failure_type_id": "FT011",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
       }
     },
-    "total_incidents": 33
+    "total_incidents": 35
   },
   "schema_version": 1
 }

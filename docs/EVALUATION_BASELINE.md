@@ -277,3 +277,10 @@ KeyError: 'PORT'
 **الـ23 حادثة الباقية:** صفر تغيير في أي حقل (25 من 33 نفس القرار، و23 صفر تغيير كامل).
 
 **الإجراء اللي اتعمل:** أرشفة النسخة القديمة في `docs/baseline-archive/` + كوميت baseline منفصل بموافقة صريحة، وبعده `python -m evaluation.gate` أخضر. الاعتماد النهائي لـSprint 6 لسه بمراجعة مستقلة، والقسم ده بيسجّل الانتقال التقني بس.
+
+## Baseline transition: FT011 container OOM (rules-config-v4)
+
+- Added INC-FT011-01 (diagnose) and INC-FT011-02 (abstain), both real Docker 29.10.0 recordings.
+- The 33 earlier incidents are unchanged; aggregate metrics moved only because of the two new cases.
+- Old sha256: `ae5f12e32fcf1d235d05ff6390f629ecf4d348268ad6a953b2cfb04a26efebbf`, archived in `docs/baseline-archive/evaluation-baseline-before-docker-oom.json`.
+- New sha256: `804cf913016245fd2d3442d7944a8544ae235a1fade7bffbc7e5bfd5c48adc4e`.
