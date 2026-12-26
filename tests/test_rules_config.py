@@ -30,8 +30,8 @@ def valid_raw_config() -> dict:
 
 def test_valid_config_loads_successfully(valid_raw_config):
     config = RulesConfig.from_dict(valid_raw_config)
-    assert config.config_id == "rules-config-v3"
-    assert len(config.hypotheses_catalog) == 3
+    assert config.config_id == "rules-config-v4"
+    assert len(config.hypotheses_catalog) == 4
 
 
 def test_from_file_loads_the_real_project_config():

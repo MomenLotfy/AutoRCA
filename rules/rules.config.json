@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v3",
+  "config_id": "rules-config-v4",
 
   "classification_rules": [
     {
@@ -81,13 +81,32 @@
       "produces_failure_type_id": "FT001",
       "classification_method": "rule",
       "description": "أي KeyError يظهر داخل سجل CI يُصنَّف مباشرة كدليل على متغير بيئة مفقود."
+    },
+    {
+      "id": "CR008",
+      "observation_kind": "container_exit",
+      "source": "docker_events",
+      "conditions": [ { "field": "data.memcg_oom_proven", "matches": "^true$" } ],
+      "produces_failure_type_id": "FT011",
+      "classification_method": "rule",
+      "description": "Exit 137 with a matching kernel memcg OOM."
+    },
+    {
+      "id": "CR009",
+      "observation_kind": "kernel_memcg_oom",
+      "source": "kernel_log",
+      "conditions": [ { "field": "data.matched_exit", "matches": "^true$" } ],
+      "produces_failure_type_id": "FT011",
+      "classification_method": "rule",
+      "description": "Kernel memcg OOM matching a container exit."
     }
   ],
 
   "hypothesis_rules": {
     "FT001": { "links": [ { "hypothesis_id": "RC_missing_env", "relation": "supports", "weight": 0.55 } ] },
     "FT002": { "links": [ { "hypothesis_id": "RC_missing_dependency", "relation": "supports", "weight": 0.55 } ] },
-    "FT003": { "links": [ { "hypothesis_id": "RC_port_conflict", "relation": "supports", "weight": 0.60 } ] }
+    "FT003": { "links": [ { "hypothesis_id": "RC_port_conflict", "relation": "supports", "weight": 0.60 } ] },
+    "FT011": { "links": [ { "hypothesis_id": "RC_container_oom", "relation": "supports", "weight": 0.60 } ] }
   },
 
   "corroboration_rules": {
@@ -100,7 +119,9 @@
       "CR004": 0.35,
       "CR005": 0.35,
       "CR006": 0.35,
-      "CR007": 0.35
+      "CR007": 0.35,
+      "CR008": 0.35,
+      "CR009": 0.35
     }
   },
 
@@ -149,6 +170,10 @@
         "min_supporting_evidence": 1,
         "requires_proven_context": false
       },
+      "RC_container_oom": {
+        "min_supporting_evidence": 2,
+        "requires_proven_context": false
+      },
       "RC_port_conflict": {
         "min_supporting_evidence": 1,
         "requires_proven_context": false
@@ -176,7 +201,8 @@
     "description": "اقتراح إصلاح حتمي مبدئي (Deterministic Placeholder) لكل نوع عطل، يُستخدم في Incident Report لحد ما يتم ربط LLM حقيقي. هذا النص ثابت ومكتوب مسبقًا، وليس ناتجًا عن أي نموذج لغوي — الغرض منه إعطاء قيمة عملية فورية للمستخدم، مع وضوح كامل أنه سيُستبدل بشرح مولَّد من LLM بمجرد تكامله.",
     "FT001": "Restore the missing environment variable and redeploy the service.",
     "FT002": "Reinstall the missing package and ensure it is pinned in the dependency manifest, then redeploy.",
-    "FT003": "Check for an existing process or container already bound to this port, stop it or reassign the port, then redeploy."
+    "FT003": "Check for an existing process or container already bound to this port, stop it or reassign the port, then redeploy.",
+    "FT011": "The container was killed at its own memory limit. Check its memory usage against the limit before changing either."
   },
 
   "hypotheses_catalog": {
@@ -191,6 +217,12 @@
       "failure_type_id": "FT002",
       "label": "missing_dependency",
       "description": "A required package or module is not installed or is missing from the dependency manifest."
+    },
+    "RC_container_oom": {
+      "public_id": "RC4",
+      "failure_type_id": "FT011",
+      "label": "container_memory_limit_oom",
+      "description": "The kernel killed the container process because the container reached its memory limit."
     },
     "RC_port_conflict": {
       "public_id": "RC3",

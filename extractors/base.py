@@ -16,6 +16,8 @@ VALID_OBSERVATION_KINDS: Tuple[str, ...] = (
     "diff_added_line",
     "exit_code_nonzero",
     "generic_log_line",
+    "container_exit",
+    "kernel_memcg_oom",
 )
 
 

@@ -153,3 +153,14 @@ failure_types:
     tags: [runtime, security]
     examples:
       - "PermissionError: [Errno 13] Permission denied"
+
+  - id: FT011
+    type: container_oom
+    category: runtime
+    label: "Container Memory Limit OOM"
+    description: "The kernel killed a container that reached its memory limit."
+    status: implemented
+    default_severity: high
+    tags: [runtime, docker, memory]
+    examples:
+      - "oom-kill:constraint=CONSTRAINT_MEMCG"
