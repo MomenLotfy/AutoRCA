@@ -113,7 +113,7 @@ def test_corpus_runs_through_the_real_pipeline(corpus_eval, incidents):
         incident.incident_id for incident in incidents
     ]
     assert metrics.total_incidents == len(incidents)
-    assert supported_failure_types(taxonomy) == ("FT001", "FT002", "FT003")
+    assert supported_failure_types(taxonomy) == ("FT001", "FT002", "FT003", "FT011")
 
 
 def test_every_result_has_the_required_baseline_fields(corpus_eval):

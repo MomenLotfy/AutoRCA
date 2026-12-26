@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT011-02",
+  "description": "Recorded docker kill: exit 137 without any OOM.",
+  "environment": "local",
+  "sources": {
+    "docker_events": "docker_events.jsonl"
+  },
+  "expected": {
+    "outcome": "abstain"
+  },
+  "rationale": "Exit 137 alone does not prove an OOM.",
+  "tags": [
+    "decoy",
+    "ft011",
+    "real-recording"
+  ]
+}

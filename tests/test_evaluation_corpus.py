@@ -23,7 +23,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 MINIMUM_INCIDENTS = 30
-SUPPORTED_TYPES = ("FT001", "FT002", "FT003")
+SUPPORTED_TYPES = ("FT001", "FT002", "FT003", "FT011")
 UNSUPPORTED_TYPES = ("FT004", "FT005", "FT006", "FT007", "FT008", "FT009", "FT010")
 
 

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT011-01",
+  "description": "Recorded run of a 32 MiB container allocating 200 MiB.",
+  "environment": "local",
+  "sources": {
+    "docker_events": "docker_events.jsonl",
+    "kernel_log": "kernel.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT011",
+    "root_cause_label": "container_memory_limit_oom",
+    "key_evidence": [
+      {
+        "source": "docker_events",
+        "kind": "container_exit"
+      },
+      {
+        "source": "kernel_log",
+        "kind": "kernel_memcg_oom"
+      }
+    ]
+  },
+  "rationale": "Kernel memcg OOM and exit 137 share the container ID, although Docker reported OOMKilled=false.",
+  "tags": [
+    "supported",
+    "ft011",
+    "real-recording"
+  ]
+}

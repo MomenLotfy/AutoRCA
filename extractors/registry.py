@@ -15,6 +15,8 @@ VALID_SOURCES: Tuple[str, ...] = (
     "git_diff",
     "ci_log",
     "docker_output",
+    "docker_events",
+    "kernel_log",
     "test_output",
 )
 

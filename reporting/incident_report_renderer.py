@@ -29,6 +29,8 @@ _SOURCE_LABELS = {
     "docker_output": "Docker output",
     "ci_log": "CI log",
     "test_output": "Test output",
+    "docker_events": "Docker events",
+    "kernel_log": "Kernel log",
 }
 
 

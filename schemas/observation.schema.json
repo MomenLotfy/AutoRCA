@@ -19,12 +19,12 @@
       "enum": [
         "key_error", "module_not_found_error", "address_in_use_error",
         "diff_removed_line", "diff_added_line", "exit_code_nonzero",
-        "generic_log_line"
+        "generic_log_line", "container_exit", "kernel_memcg_oom"
       ]
     },
     "source": {
       "type": "string",
-      "enum": ["traceback", "git_diff", "ci_log", "docker_output", "test_output"]
+      "enum": ["traceback", "git_diff", "ci_log", "docker_output", "test_output", "docker_events", "kernel_log"]
     },
     "producer_id": { "type": "string" },
     "producer_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
