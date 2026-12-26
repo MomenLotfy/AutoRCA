@@ -25,7 +25,11 @@ import contextlib
 import os
 import re
 import stat
+import os
+import random
+import signal
 import subprocess
+import time
 import tempfile
 from typing import Dict, Optional, Sequence, Tuple
 
@@ -96,6 +100,11 @@ def validate_commit_ref(value: str) -> str:
 
 # مهل التنفيذ: git ما بيعيش أكتر من كده في أي استدعاء.
 GIT_TIMEOUT_SECONDS = 30
+GIT_RETRY_ATTEMPTS = 2
+GIT_RETRY_BASE_SECONDS = 0.1
+GIT_RETRY_JITTER_SECONDS = 0.05
+_TERMINATION_GRACE_SECONDS = 2.0
+_GIT_TERMINATION_FAILED = "git process group could not be terminated"
 
 # أقصى حجم لملف gitfile (ملف .git اللي بيشاور على git dir تاني).
 MAX_GITFILE_BYTES = 4096
@@ -400,7 +409,7 @@ class GitCollector:
     # ------------------------------------------------------------------
     # تشغيل git
     # ------------------------------------------------------------------
-    def _git(self, *args: str) -> str:
+    def _git(self, *args: str, timeout_seconds: float | None = None) -> str:
         with self._pinned_git_dir() as git_fd:
             command = ["git"]
             env = dict(self._env)
@@ -425,28 +434,58 @@ class GitCollector:
                 "-c", "core.hooksPath=/dev/null",
                 *args,
             ]
-            try:
-                result = subprocess.run(
-                    command,
-                    cwd=self._cwd,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=GIT_TIMEOUT_SECONDS,
-                    pass_fds=pass_fds,
-                )
-            except subprocess.TimeoutExpired:
-                raise GitCollectorError(_GIT_TIMEOUT) from None
-            except OSError:
-                raise GitCollectorError(_GIT_FAILED) from None
-            if result.returncode != 0:
-                raise GitCollectorError(_GIT_FAILED)
-            return result.stdout
+            effective_timeout = (
+                GIT_TIMEOUT_SECONDS if timeout_seconds is None else float(timeout_seconds)
+            )
+            # Retry only for transient process-spawn failures, never for a
+            # non-zero git exit (that is a permanent condition). Read-only
+            # commands only, and the sleep stays inside the caller's budget.
+            last_error = None
+            for attempt in range(GIT_RETRY_ATTEMPTS):
+                try:
+                    return self._run_git_once(
+                        command, env=env, pass_fds=pass_fds, timeout=effective_timeout
+                    )
+                except OSError as exc:
+                    last_error = exc
+                    if attempt + 1 >= GIT_RETRY_ATTEMPTS:
+                        break
+                    time.sleep(
+                        GIT_RETRY_BASE_SECONDS + random.uniform(0, GIT_RETRY_JITTER_SECONDS)
+                    )
+            raise GitCollectorError(_GIT_FAILED) from last_error
+
+    def _run_git_once(self, command, *, env, pass_fds, timeout: float) -> str:
+        """
+        Run git once in its own process group so termination reaches the
+        process and its children. subprocess.run(timeout=...) kills only the
+        direct child and leaves grandchildren behind.
+        """
+        process = subprocess.Popen(
+            command,
+            cwd=self._cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            pass_fds=pass_fds,
+            start_new_session=True,
+        )
+        try:
+            stdout, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            terminated = _terminate_process_group(process)
+            if not terminated:
+                raise GitCollectorError(_GIT_TERMINATION_FAILED) from None
+            raise GitCollectorError(_GIT_TIMEOUT) from None
+        if process.returncode != 0:
+            raise GitCollectorError(_GIT_FAILED)
+        return stdout
 
     # ------------------------------------------------------------------
     # الواجهة القديمة (نفس السلوك، من غير مسارات في الرسائل)
     # ------------------------------------------------------------------
-    def collect_diff(self, commit: str | None = None) -> str:
+    def collect_diff(self, commit: str | None = None, deadline=None) -> str:
         """
         لو commit اتحدد: `git show <commit>`. لو مفيش: diff آخر commit
         (HEAD~1..HEAD). القيمة بتمر على validate_commit_ref قبل أي argv،
@@ -454,18 +493,109 @@ class GitCollector:
         متعرّف في إعدادات المستودع ما يتنفّذش.
         """
         if commit is None:
-            diff = self._git("diff", "--no-ext-diff", "--no-textconv", "HEAD~1", "HEAD")
+            diff = self._git(
+                "diff", "--no-ext-diff", "--no-textconv", "HEAD~1", "HEAD",
+                timeout_seconds=_remaining(deadline, "git"),
+            )
         else:
             ref = validate_commit_ref(commit)
-            diff = self._git("show", "--format=", "--no-ext-diff", "--no-textconv", ref, "--")
+            diff = self._git(
+                "show", "--format=", "--no-ext-diff", "--no-textconv", ref, "--",
+                timeout_seconds=_remaining(deadline, "git"),
+            )
         if not diff.strip():
             raise GitCollectorError(_EMPTY_DIFF)
         return diff
 
-    def resolve_commit_sha(self, ref: str = "HEAD") -> str:
+    def resolve_commit_sha(self, ref: str = "HEAD", deadline=None) -> str:
         """بيحوّل ref صالح لـ commit SHA كامل. بيرمي GitRefValidationError لو الـ ref نفسه غير صالح."""
         safe_ref = validate_commit_ref(ref)
-        return self._git("rev-parse", "--verify", safe_ref).strip()
+        return self._git(
+            "rev-parse", "--verify", safe_ref, timeout_seconds=_remaining(deadline, "git")
+        ).strip()
 
-    def resolve_branch(self) -> str:
-        return self._git("rev-parse", "--abbrev-ref", "HEAD").strip()
+    def resolve_branch(self, deadline=None) -> str:
+        return self._git(
+            "rev-parse", "--abbrev-ref", "HEAD", timeout_seconds=_remaining(deadline, "git")
+        ).strip()
+
+
+def _terminate_process_group(process, grace_seconds: float = _TERMINATION_GRACE_SECONDS) -> bool:
+    """
+    Terminate a git process group: SIGTERM, then SIGKILL after the grace
+    period, then actually verify the group is gone. Returns True only when
+    the group no longer exists, so callers never claim a cancellation the
+    operating system did not perform.
+    """
+    try:
+        pgid = os.getpgid(process.pid)
+    except ProcessLookupError:
+        return True
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True
+    try:
+        process.wait(timeout=grace_seconds)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            return True
+        try:
+            process.wait(timeout=grace_seconds)
+        except subprocess.TimeoutExpired:
+            pass
+    # A killed child stays in the group as a zombie until whoever inherited it
+    # reaps it. That is gone for our purposes, so the check looks for live
+    # processes only, and gives the kernel a moment to finish the job.
+    give_up_at = time.monotonic() + grace_seconds
+    while True:
+        if not _group_has_live_processes(pgid):
+            return True
+        if time.monotonic() >= give_up_at:
+            return False
+        time.sleep(0.02)
+
+
+def _group_has_live_processes(pgid: int) -> bool:
+    """
+    True only when the process group still contains something that is not a
+    zombie. Falls back to the signal probe where /proc is unavailable.
+    """
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+
+    proc = "/proc"
+    if not os.path.isdir(proc):
+        return True
+
+    for entry in os.listdir(proc):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, entry, "stat"), "rb") as stat_file:
+                raw = stat_file.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        try:
+            # fields after the command name: state ppid pgrp ...
+            fields = raw[raw.rindex(")") + 2:].split()
+            state = fields[0]
+            process_group = int(fields[2])
+        except (ValueError, IndexError):
+            continue
+        if process_group == pgid and state != "Z":
+            return True
+    return False
+
+
+def _remaining(deadline, stage: str):
+    """Remaining request budget as the git timeout, or None when no deadline."""
+    if deadline is None:
+        return None
+    return deadline.timeout_for(stage, GIT_TIMEOUT_SECONDS)

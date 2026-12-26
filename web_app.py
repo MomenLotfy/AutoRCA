@@ -28,6 +28,7 @@ import mimetypes
 import os
 import re
 import secrets
+import signal
 import socket
 import stat
 import sys
@@ -55,10 +56,13 @@ from collectors.git_collector import (
     GitRefValidationError,
     validate_commit_ref,
 )
+from engine.deadline import Cancelled, Deadline, DeadlineExceeded
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
+from llm.openai_client import LLMOutputError
 from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_structure, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
+from validation.final_rca_validator import FinalRCAValidationError
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 STATIC_ROOT = PROJECT_ROOT / "web" / "static"
@@ -69,6 +73,18 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 MAX_REQUEST_BYTES = 64 * 1024
 READ_TIMEOUT_SECONDS = 10
 MAX_CONCURRENT_ANALYSES = 8
+# ميزانية الطلب الواحد كاملة، ومنها بيتخصم وقت الـLLM.
+REQUEST_BUDGET_SECONDS = 120.0
+LLM_TIMEOUT_SECONDS = 60.0
+# مدة التصفية عند الإيقاف: الطلبات الجارية بتاخد وقتها، والجديدة بتاخد 503.
+SHUTDOWN_GRACE_SECONDS = 12.0
+LLM_ERROR_CODES = (
+    "LLM_TIMEOUT",
+    "LLM_CLIENT_ERROR",
+    "LLM_OUTPUT_INVALID",
+    "LLM_OUTPUT_REJECTED",
+    "LLM_UNEXPECTED_ERROR",
+)
 
 # سقف حجم الملف الافتراضي (المواصفات §٣.٤) والسقف الصلب.
 DEFAULT_MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -383,15 +399,23 @@ def resolve_commit_field(payload: dict) -> Optional[str]:
         raise AnalysisRequestError(str(exc)) from exc
 
 
-def analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> dict:
+def analyze_incident(
+    payload: dict,
+    settings: Optional[WebSettings] = None,
+    deadline: Optional[Deadline] = None,
+) -> dict:
     """
     حد التنقية الخامس: أي رد بيرجع من الـ API بيتنقى قبل ما يتسلسل، حتى لو
     سر وصل من مصدر لم يمر على تنقية المصادر (أو أعاده الموديل في الشرح).
     """
-    return redact_structure(_analyze_incident(payload, settings))
+    return redact_structure(_analyze_incident(payload, settings, deadline=deadline))
 
 
-def _analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> dict:
+def _analyze_incident(
+    payload: dict,
+    settings: Optional[WebSettings] = None,
+    deadline: Optional[Deadline] = None,
+) -> dict:
     settings = settings or AutoRCAHandler.settings
 
     repo = str(payload.get("repo", "")).strip()
@@ -417,6 +441,7 @@ def _analyze_incident(payload: dict, settings: Optional[WebSettings] = None) -> 
                 environment=environment,
                 commit_input=commit_input,
                 repo_dir=repo_dir,
+                deadline=deadline,
             )
         finally:
             os.close(repo_dir.fd)
@@ -430,6 +455,7 @@ def _analyze_authorized(
     environment: str,
     commit_input: Optional[str],
     repo_dir,
+    deadline: Optional[Deadline] = None,
 ) -> dict:
     """جسم التحليل بعد ما المستودع بقى دليلًا مفوّضًا. الـfd مملوك للمستدعي."""
     try:
@@ -442,7 +468,7 @@ def _analyze_authorized(
     sources: Dict[str, str] = {}
     if not payload.get("no_diff", False):
         try:
-            sources["git_diff"] = git.collect_diff(commit=commit_input)
+            sources["git_diff"] = git.collect_diff(commit=commit_input, deadline=deadline)
         except GitRefValidationError as exc:
             raise AnalysisRequestError(str(exc)) from exc
         except GitCollectorError:
@@ -466,7 +492,7 @@ def _analyze_authorized(
         )
 
     try:
-        commit_sha = commit_input or git.resolve_commit_sha()
+        commit_sha = commit_input or git.resolve_commit_sha(deadline=deadline)
     except GitCollectorError:
         commit_sha = "unknown"
     try:
@@ -475,7 +501,9 @@ def _analyze_authorized(
         branch = "unknown"
 
     pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
-    result = pipeline.run(PipelineInput(analysis_id=_analysis_id(), sources=sources))
+    result = pipeline.run(
+        PipelineInput(analysis_id=_analysis_id(), sources=sources), deadline=deadline
+    )
     selected = result.selected
     deterministic = {
         "analysis_id": result.analysis_id,
@@ -494,6 +522,32 @@ def _analyze_authorized(
             else None
         ),
         "evidence": result.evidence_list,
+        "status": result.decision.status,
+        "reason_code": result.decision.reason_code,
+        "explanation": result.decision.detail,
+        "candidates": [
+            {
+                "id": hypothesis.id,
+                "failure_type_id": hypothesis.failure_type_id,
+                "label": hypothesis.label,
+                "score": hypothesis.score,
+                "status": hypothesis.status,
+            }
+            for hypothesis in result.hypotheses
+        ],
+        "evidence_summary": [
+            {
+                "id": evidence.get("id"),
+                "source": evidence.get("source"),
+                "polarity": evidence.get("polarity", "supports"),
+                "classification_rule_id": evidence.get("classification_rule_id"),
+            }
+            for evidence in result.evidence_list
+        ],
+        "extraction_failures": [
+            failure.to_dict() for failure in result.decision.extraction_failures
+        ],
+        "extraction": list(result.extraction),
     }
 
     if not selected:
@@ -501,6 +555,7 @@ def _analyze_authorized(
             "deterministic": deterministic,
             "final_rca": None,
             "llm_error": None,
+            "llm_error_code": None,
         }
 
     builder = RCARequestBuilder(
@@ -531,13 +586,36 @@ def _analyze_authorized(
     # القرار الحتمي مكتمل بغض النظر عن طبقة الشرح: غياب مزود الموديل ليس
     # فشلًا للتحليل، فيُعاد القرار مع سبب واضح بدل رمي خطأ 400 يضيّع النتيجة.
     llm_error: Optional[str] = None
+    llm_error_code: Optional[str] = None
     final_rca: Optional[dict] = None
     try:
-        final_rca = LLMAnalysisService(OpenAICompatibleLLMClient()).generate_validated(request)
+        timeout_seconds = LLM_TIMEOUT_SECONDS
+        if deadline is not None:
+            timeout_seconds = deadline.timeout_for("llm", LLM_TIMEOUT_SECONDS)
+        final_rca = LLMAnalysisService(
+            OpenAICompatibleLLMClient(timeout_seconds=timeout_seconds)
+        ).generate_validated(request)
+    except DeadlineExceeded as exc:
+        # الميزانية خلصت قبل ما طبقة الشرح ترجع؛ القرار الحتمي موجود بالفعل.
+        llm_error, llm_error_code = str(exc), "LLM_TIMEOUT"
+    except Cancelled as exc:
+        llm_error, llm_error_code = str(exc), "LLM_TIMEOUT"
+    except LLMOutputError as exc:
+        llm_error, llm_error_code = str(exc), "LLM_OUTPUT_INVALID"
+    except FinalRCAValidationError as exc:
+        llm_error, llm_error_code = str(exc), "LLM_OUTPUT_REJECTED"
     except LLMClientError as exc:
-        llm_error = str(exc)
+        llm_error, llm_error_code = str(exc), "LLM_CLIENT_ERROR"
+    except Exception as exc:  # noqa: BLE001 - القرار الحتمي محفوظ مهما حصل
+        LOG.exception("llm layer failed: %s", type(exc).__name__)
+        llm_error, llm_error_code = type(exc).__name__, "LLM_UNEXPECTED_ERROR"
 
-    return {"deterministic": deterministic, "final_rca": final_rca, "llm_error": llm_error}
+    return {
+        "deterministic": deterministic,
+        "final_rca": final_rca,
+        "llm_error": llm_error,
+        "llm_error_code": llm_error_code,
+    }
 
 
 class AutoRCAHandler(BaseHTTPRequestHandler):
@@ -547,9 +625,33 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
     limiter: RateLimiter = RateLimiter()
     concurrency: threading.BoundedSemaphore = threading.BoundedSemaphore(MAX_CONCURRENT_ANALYSES)
 
+    # حالة دورة الحياة: الإيقاف بيبدأ بمنع الطلبات الجديدة، والطلبات
+    # اللي بدأت بتكمل لحد ما تخلص أو تنتهي مدة التصفية.
+    shutting_down = threading.Event()
+    cancel_requested = threading.Event()
+    active_lock = threading.Lock()
+    active_requests = 0
+    drained = threading.Event()
+
+    @classmethod
+    def _enter_active(cls) -> None:
+        with cls.active_lock:
+            cls.active_requests += 1
+            cls.drained.clear()
+
+    @classmethod
+    def _leave_active(cls) -> None:
+        with cls.active_lock:
+            cls.active_requests -= 1
+            if cls.active_requests <= 0:
+                cls.active_requests = 0
+                cls.drained.set()
+
     # ------------------------------------------------------------------
     # HTTP
     # ------------------------------------------------------------------
+
+    drained.set()
 
     def version_string(self) -> str:
         """هيدر Server ثابت — مفيش إصدار Python ولا تفاصيل بناء."""
@@ -614,6 +716,23 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "Request is too large."}, 413)
             return
 
+        # الطلبات الجديدة بترفض 503 من listener لسه مفتوح، مع Retry-After
+        # عشان العميل يعرف إن ده إيقاف مؤقت مش عطل.
+        if self.shutting_down.is_set():
+            # الرفض لازم يكون مقروء: لو الجسم فضل في الـsocket، الإغلاق بيتحول
+            # لـRST والعميل بيشوف خطأ شبكة بدل 503 + Retry-After. والاتصال
+            # بيتقفل دايمًا بعد الرفض: الخادم بيتوقف، فمفيش إعادة استخدام.
+            consumed = self._discard_body()
+            self.close_connection = True
+            self._send_json(
+                {"error": "The server is shutting down and is not accepting new analyses."},
+                503,
+                extra_headers={"Retry-After": "1", "Connection": "close"},
+            )
+            if not consumed:
+                LOG.info("shutdown refusal closed the connection with an unread body")
+            return
+
         if not self.concurrency.acquire(blocking=False):
             self._send_json(
                 {"error": "The server is already running the maximum number of analyses. Try again shortly."},
@@ -621,12 +740,43 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
                 extra_headers={"Retry-After": "5"},
             )
             return
+        self._enter_active()
         try:
             self._handle_analysis(length)
         finally:
+            self._leave_active()
             self.concurrency.release()
 
+    def _discard_body(self) -> bool:
+        """
+        يقرأ ويتجاهل جسم الطلب المرفوض، عشان الرد يوصل فعلًا (جسم غير مقروء
+        بيخلّي الإغلاق RST، فالعميل يشوف خطأ شبكة بدل 503 + Retry-After).
+
+        بيرجّع True لو الجسم اتقرأ بالكامل. لو لأ، الاتصال ما ينفعش يتعاد
+        استخدامه، والـ503 بيتقال مع Connection: close.
+        """
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except (TypeError, ValueError):
+            return False
+        if length <= 0:
+            return True
+        if length > MAX_REQUEST_BYTES:
+            return False
+        try:
+            self.connection.settimeout(READ_TIMEOUT_SECONDS)
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    return False
+                remaining -= len(chunk)
+        except (OSError, socket.timeout, TimeoutError):
+            return False
+        return True
+
     def _handle_analysis(self, length: int) -> None:
+        deadline = Deadline.start(REQUEST_BUDGET_SECONDS, cancel_event=self.cancel_requested)
         try:
             self.connection.settimeout(READ_TIMEOUT_SECONDS)
             body = self.rfile.read(length) if length else b"{}"
@@ -641,8 +791,19 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             payload = json.loads(body or b"{}")
             if not isinstance(payload, dict):
                 raise AnalysisRequestError("The request body must be a JSON object.")
-            result = analyze_incident(payload, self.settings)
-            self._send_json(result, 200)
+            result = analyze_incident(payload, self.settings, deadline=deadline)
+            # الامتناع تحليل ناجح (200). فشل التحليل نفسه (استخلاص ما اكتملش)
+            # هو الحالة الوحيدة اللي بتاخد 5xx من مسار التحليل. و504 محجوز
+            # لحالة واحدة: الميزانية خلصت قبل ما القرار الحتمي يتكوّن.
+            deterministic = result.get("deterministic") or {}
+            status = 200
+            if deterministic.get("status") == "analysis_failed":
+                status = (
+                    504
+                    if deterministic.get("reason_code") == "DEADLINE_EXCEEDED"
+                    else 500
+                )
+            self._send_json(result, status)
         except AccessDenied as exc:
             # رسالة موحدة واحدة، والسبب الداخلي في السجل فقط مع معرّف حادثة.
             incident = _incident_id()
@@ -771,6 +932,157 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         LOG.info("%s - %s", client, line)
 
 
+class ShutdownLifecycle:
+    """
+    سياسة التصفية عند الإيقاف، معزولة عن main() عشان تتختبر بإشارات حقيقية
+    وعملية حقيقية بدل ما تكون closure جوّه main().
+
+    - begin(): الـlistener بيفضل مفتوح، والطلبات الجديدة بتاخد 503 + Retry-After.
+    - _drain(): بيستنى الطلبات الجارية لحد `grace_seconds`، وبعدها بيفعّل
+      الإلغاء ويقفل الحلقة.
+    - expedite(): إشارة تانية — إلغاء فوري وخروج غير صفري، بدون ادعاء تصفية.
+    كل مرحلة بتطبع سطر `[shutdown] key=value ...` واحد، وهو تقرير الإيقاف.
+    """
+
+    REPORT_PREFIX = "[shutdown]"
+    _FIELDS = (
+        "phase",
+        "signal",
+        "drained",
+        "active",
+        "cancel",
+        "subprocesses",
+        "llm_socket",
+        "exit_code",
+    )
+
+    def __init__(
+        self,
+        server,
+        *,
+        handler=AutoRCAHandler,
+        grace_seconds: float = SHUTDOWN_GRACE_SECONDS,
+        stream=None,
+    ) -> None:
+        self._server = server
+        self._handler = handler
+        self._grace_seconds = grace_seconds
+        self._stream = stream if stream is not None else sys.stdout
+        self._signum = None
+        self._drain_thread = None
+        self.drain_expired = False
+        self.expedited = False
+        self._close_thread = None
+
+    # -- signals ---------------------------------------------------------
+    def install(self) -> Dict[int, object]:
+        previous: Dict[int, object] = {}
+        for signum in (signal.SIGTERM, signal.SIGINT):
+            try:
+                previous[signum] = signal.signal(signum, self.handle_signal)
+            except (ValueError, OSError):
+                previous[signum] = None
+        return previous
+
+    def handle_signal(self, signum, frame) -> None:
+        if self._handler.shutting_down.is_set():
+            self.expedite(signum)
+            return
+        self.begin(signum)
+
+    # -- phases ----------------------------------------------------------
+    def begin(self, signum) -> None:
+        self._signum = signum
+        self._handler.shutting_down.set()
+        LOG.info("shutdown requested signal=%s", signum)
+        self._report(phase="begin", signal=signum, exit_code="pending")
+        self._drain_thread = threading.Thread(
+            target=self._drain, name="autorca-drain", daemon=True
+        )
+        self._drain_thread.start()
+
+    def _drain(self) -> None:
+        # الـlistener لسه مفتوح هنا: الرفض 503 بيتم تقديمه فعلًا.
+        drained = self._handler.drained.wait(self._grace_seconds)
+        active = self._handler.active_requests
+        if not drained:
+            self.drain_expired = True
+            LOG.warning(
+                "shutdown grace expired with %d active request(s); cancelling", active
+            )
+            self._handler.cancel_requested.set()
+        self._report(
+            phase="drain",
+            signal=self._signum,
+            drained=drained,
+            active=active,
+            cancel=self._handler.cancel_requested.is_set(),
+            exit_code="0" if drained else "1",
+        )
+        self._server.shutdown()
+
+    def expedite(self, signum) -> None:
+        """
+        إشارة تانية: إلغاء فوري وخروج 1. مفيش سجل عمليات فرعية على مستوى
+        الخادم، فالتقرير بيقول `subprocesses=not_tracked` بدل ما يدّعي تنظيف،
+        والـsocket بتاع الـLLM ما بيتدعاش إنه اتلغى.
+        """
+        self._handler.cancel_requested.set()
+        self.expedited = True
+        LOG.warning("second shutdown signal=%s; expediting the shutdown", signum)
+        self._report(
+            phase="expedited",
+            signal=signum,
+            drained=False,
+            active=self._handler.active_requests,
+            cancel=True,
+            exit_code="1",
+        )
+        # مفيش خروج قسري هنا: الإغلاق بيتم فعلًا في thread تاني (shutdown() من
+        # داخل الـhandler بيعمل deadlock)، وmain() بيرجع 1 بعد ما الحلقة تقف.
+        self._close_thread = threading.Thread(
+            target=self._close, name="autorca-close", daemon=True
+        )
+        self._close_thread.start()
+
+    def wait_closed(self, timeout: float = 10.0) -> None:
+        """
+        بيستنى مسار الإغلاق يخلص (لو اشتغل) قبل ما main() يرجع: من غير كده
+        الخروج بيقفل الـthread قبل ما server_close() والتقرير يتموا.
+        """
+        thread = self._close_thread
+        if thread is not None:
+            thread.join(timeout)
+
+    def _close(self) -> None:
+        """مسار الإغلاق الفعلي: بيوقف الحلقة ويقفل الـlistener، وبعدها بيقول إنه عمل كده."""
+        self._server.shutdown()
+        self._server.server_close()
+        self._report(
+            phase="closed",
+            signal=self._signum,
+            drained=False,
+            active=self._handler.active_requests,
+            cancel=self._handler.cancel_requested.is_set(),
+            exit_code="1",
+        )
+
+    # -- report ----------------------------------------------------------
+    def _report(self, **fields) -> None:
+        values = {"subprocesses": "not_tracked", "llm_socket": "not_claimed"}
+        values.update(fields)
+        body = " ".join(
+            f"{key}={_report_value(values[key])}" for key in self._FIELDS if key in values
+        )
+        print(f"{self.REPORT_PREFIX} {body}", file=self._stream, flush=True)
+
+
+def _report_value(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 def main() -> int:
     # أي سجل يكتب من هنا ورايح بيتنقى قبل ما يوصل لأي output.
     install_log_filter()
@@ -779,7 +1091,8 @@ def main() -> int:
         platform_name = ensure_supported_platform()
     except PlatformUnsupported as exc:
         print(f"[error] {exc}", file=sys.stderr)
-        return 2
+        # 3 = منصة غير مدعومة، منفصل عن 2 = امتناع.
+        return 3
 
     try:
         settings = load_settings()
@@ -852,13 +1165,35 @@ def main() -> int:
         ),
         flush=True,
     )
+    # الإيقاف بيتنادى من thread تاني: server.shutdown() من داخل الـhandler
+    # بيعمل deadlock. السياسة كلها في ShutdownLifecycle (قابلة للاختبار).
+    lifecycle = ShutdownLifecycle(server)
+    previous = lifecycle.install()
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        pass
+        # الحلقة خلصت بالفعل (إشارة وصلت قبل تسجيل الـhandler)، فمفيش
+        # تصفية محتاجة: بنقفل الـlistener على طول.
+        LOG.info("serve_forever interrupted")
     finally:
+        # مسار الإغلاق السريع لازم يخلص (server_close + تقريره) قبل الخروج.
+        lifecycle.wait_closed()
+        AutoRCAHandler.cancel_requested.set()
         server.server_close()
-    return 0
+        for signum, handler in previous.items():
+            if handler is not None:
+                try:
+                    signal.signal(signum, handler)
+                except (ValueError, OSError):
+                    pass
+        # الحالة مشتركة على مستوى الclass، فبتترجع لأصلها بعد ما السيرفر
+        # يقفل (يهم لو main() اتنادى أكتر من مرة في نفس العملية).
+        AutoRCAHandler.shutting_down.clear()
+        AutoRCAHandler.cancel_requested.clear()
+    # 0 = تصفية نظيفة (أو مفيش طلبات جارية). 1 = المدة خلصت وطلب لسه شغال،
+    # أو إشارة تانية عجّلت الإغلاق: مفيش ادعاء إيقاف نظيف.
+    return 1 if (lifecycle.drain_expired or lifecycle.expedited) else 0
 
 
 if __name__ == "__main__":

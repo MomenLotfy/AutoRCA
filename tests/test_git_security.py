@@ -78,13 +78,15 @@ def test_collector_requires_an_authorized_dir():
 
 def test_git_runs_with_the_fd_pinned_as_working_directory(repo, monkeypatch):
     seen = []
-    real_run = subprocess.run
+    real_popen = subprocess.Popen
 
     def spy(command, *args, **kwargs):
         seen.append(kwargs.get("cwd"))
-        return real_run(command, *args, **kwargs)
+        return real_popen(command, *args, **kwargs)
 
-    monkeypatch.setattr("collectors.git_collector.subprocess.run", spy)
+    # من Sprint 8: collector بينفّذ git بـPopen (مجموعة عملية مستقلة)،
+    # لكن الـcwd لسه fd المستودع — وده اللي بيتأكد هنا.
+    monkeypatch.setattr("collectors.git_collector.subprocess.Popen", spy)
     _collector(repo).collect_diff()
 
     assert seen, "git ما اشتغلش أصلًا"
