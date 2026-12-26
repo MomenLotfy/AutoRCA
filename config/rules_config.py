@@ -29,6 +29,7 @@ from typing import Dict, List
 _PUBLIC_ID_PATTERN = re.compile(r"^RC[0-9]+$")
 _FAILURE_TYPE_ID_PATTERN = re.compile(r"^FT[0-9]+$")
 _CLASSIFICATION_RULE_ID_PATTERN = re.compile(r"^CR[0-9]+$")
+_CONTRADICTION_RULE_ID_PATTERN = re.compile(r"^CT[0-9]+$")
 _SUPPORTED_CONFIDENCE_METHODS = ("clamp_and_round",)
 _REQUIRED_TOP_LEVEL_KEYS = (
     "schema_version",
@@ -36,6 +37,8 @@ _REQUIRED_TOP_LEVEL_KEYS = (
     "classification_rules",
     "hypothesis_rules",
     "corroboration_rules",
+    "contradiction_rules",
+    "sufficiency_policy",
     "decision_rules",
     "confidence_normalization",
     "severity_policy",
@@ -45,6 +48,11 @@ _REQUIRED_TOP_LEVEL_KEYS = (
 )
 _REQUIRED_RCA_REQUEST_LIMIT_KEYS = ("max_diff_lines", "max_log_lines", "log_context_window")
 _REQUIRED_CORROBORATION_KEYS = ("additional_evidence_weight", "max_total_additional_weight")
+_REQUIRED_SUFFICIENCY_DEFAULT_KEYS = (
+    "min_supporting_evidence",
+    "requires_proven_context",
+    "min_negative_weight_ratio",
+)
 
 
 class RulesConfigError(ValueError):
@@ -58,6 +66,8 @@ class RulesConfig:
     classification_rules: List[dict]
     hypothesis_rules: Dict[str, dict]
     corroboration_rules: dict
+    contradiction_rules: List[dict]
+    sufficiency_policy: dict
     decision_rules: dict
     confidence_normalization: dict
     severity_policy: dict
@@ -76,6 +86,12 @@ class RulesConfig:
             raw["hypothesis_rules"], raw["hypotheses_catalog"]
         )
         cls._validate_corroboration_rules(raw["corroboration_rules"])
+        cls._validate_contradiction_rules(
+            raw["contradiction_rules"], raw["hypotheses_catalog"]
+        )
+        cls._validate_sufficiency_policy(
+            raw["sufficiency_policy"], raw["hypotheses_catalog"]
+        )
         cls._validate_corroboration_coverage(
             raw["classification_rules"], raw["hypothesis_rules"], raw["corroboration_rules"]
         )
@@ -86,6 +102,8 @@ class RulesConfig:
             classification_rules=raw["classification_rules"],
             hypothesis_rules=raw["hypothesis_rules"],
             corroboration_rules=raw["corroboration_rules"],
+            contradiction_rules=raw["contradiction_rules"],
+            sufficiency_policy=raw["sufficiency_policy"],
             decision_rules=raw["decision_rules"],
             confidence_normalization=raw["confidence_normalization"],
             severity_policy=raw["severity_policy"],
@@ -191,6 +209,78 @@ class RulesConfig:
                         f"hypothesis_rules['{failure_type_id}'] يشير إلى "
                         f"hypothesis_id='{hypothesis_id}' غير موجود في hypotheses_catalog."
                     )
+
+    @staticmethod
+    def _validate_corroboration_rules(corroboration_rules: dict) -> None:
+        missing = [key for key in _REQUIRED_CORROBORATION_KEYS if key not in corroboration_rules]
+        if missing:
+            raise RulesConfigError(f"corroboration_rules ناقص المفاتيح: {missing}")
+
+    @staticmethod
+    def _validate_contradiction_rules(
+        contradiction_rules: List[dict], hypotheses_catalog: Dict[str, dict]
+    ) -> None:
+        """
+        قواعد الدليل المعاكس: كل قاعدة لازم تشير لفرضية موجودة، ولها وزن
+        موجب، ونوع observation معروف. مفيش قاعدة معاكسة بتصدر failure_type.
+        """
+        from extractors.base import VALID_OBSERVATION_KINDS
+
+        seen_ids: set[str] = set()
+        for rule in contradiction_rules:
+            rule_id = rule.get("id")
+            if not rule_id or not _CONTRADICTION_RULE_ID_PATTERN.match(rule_id):
+                raise RulesConfigError(
+                    f"contradiction_rules فيها id غير صالح '{rule_id}' — المطلوب ^CT[0-9]+$."
+                )
+            if rule_id in seen_ids:
+                raise RulesConfigError(f"contradiction_rules فيها id مكرر '{rule_id}'.")
+            seen_ids.add(rule_id)
+
+            hypothesis_id = rule.get("hypothesis_id")
+            if hypothesis_id not in hypotheses_catalog:
+                raise RulesConfigError(
+                    f"contradiction_rules['{rule_id}'] يشير إلى hypothesis_id="
+                    f"'{hypothesis_id}' غير موجود في hypotheses_catalog."
+                )
+            kind = rule.get("observation_kind")
+            if kind not in VALID_OBSERVATION_KINDS:
+                raise RulesConfigError(
+                    f"contradiction_rules['{rule_id}'] فيها observation_kind غير معروف "
+                    f"'{kind}'."
+                )
+            weight = rule.get("weight")
+            if not isinstance(weight, (int, float)) or not (0 < float(weight) <= 1):
+                raise RulesConfigError(
+                    f"contradiction_rules['{rule_id}'] فيها weight خارج النطاق (0, 1]: "
+                    f"{weight!r}."
+                )
+
+    @staticmethod
+    def _validate_sufficiency_policy(
+        sufficiency_policy: dict, hypotheses_catalog: Dict[str, dict]
+    ) -> None:
+        defaults = sufficiency_policy.get("defaults")
+        if not isinstance(defaults, dict):
+            raise RulesConfigError("sufficiency_policy ناقص قسم 'defaults'.")
+        missing = [key for key in _REQUIRED_SUFFICIENCY_DEFAULT_KEYS if key not in defaults]
+        if missing:
+            raise RulesConfigError(f"sufficiency_policy.defaults ناقص المفاتيح: {missing}")
+        if int(defaults["min_supporting_evidence"]) < 1:
+            raise RulesConfigError("sufficiency_policy.defaults.min_supporting_evidence لازم يكون 1 أو أكثر.")
+
+        per_hypothesis = sufficiency_policy.get("per_hypothesis", {})
+        for hypothesis_id, entry in per_hypothesis.items():
+            if hypothesis_id not in hypotheses_catalog:
+                raise RulesConfigError(
+                    f"sufficiency_policy.per_hypothesis يشير إلى '{hypothesis_id}' "
+                    "غير موجود في hypotheses_catalog."
+                )
+            if "min_supporting_evidence" in entry and int(entry["min_supporting_evidence"]) < 1:
+                raise RulesConfigError(
+                    f"sufficiency_policy.per_hypothesis['{hypothesis_id}'] "
+                    "min_supporting_evidence لازم يكون 1 أو أكثر."
+                )
 
     @staticmethod
     def _validate_corroboration_rules(corroboration_rules: dict) -> None:

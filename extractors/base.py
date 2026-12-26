@@ -11,6 +11,7 @@ VALID_OBSERVATION_KINDS: Tuple[str, ...] = (
     "key_error",
     "module_not_found_error",
     "address_in_use_error",
+    "port_conflict_recovery",
     "diff_removed_line",
     "diff_added_line",
     "exit_code_nonzero",
