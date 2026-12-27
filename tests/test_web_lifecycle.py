@@ -730,8 +730,9 @@ class _ShutdownServer:
         limit = time.time() + timeout
         while time.time() < limit:
             for line in list(self.lines):
-                if line.startswith("[shutdown]") and f"phase={phase}" in line:
-                    return _sd_parse_report(line)
+                start = line.find("[shutdown]")
+                if start >= 0 and f"phase={phase}" in line[start:]:
+                    return _sd_parse_report(line[start:])
             time.sleep(0.02)
         pytest.fail(f"no shutdown report for phase={phase}; got {self.lines}")
 

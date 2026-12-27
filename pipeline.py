@@ -35,6 +35,7 @@ import extractors.missing_dependency_extractor  # noqa: F401
 import extractors.port_conflict_extractor  # noqa: F401
 import extractors.diff_extractor  # noqa: F401
 import extractors.container_oom_extractor  # noqa: F401
+import extractors.k8s_pod_extractor  # noqa: F401
 
 
 class PipelineConfigError(ValueError):

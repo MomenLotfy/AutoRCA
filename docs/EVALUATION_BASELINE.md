@@ -284,3 +284,10 @@ KeyError: 'PORT'
 - The 33 earlier incidents are unchanged; aggregate metrics moved only because of the two new cases.
 - Old sha256: `ae5f12e32fcf1d235d05ff6390f629ecf4d348268ad6a953b2cfb04a26efebbf`, archived in `docs/baseline-archive/evaluation-baseline-before-docker-oom.json`.
 - New sha256: `804cf913016245fd2d3442d7944a8544ae235a1fade7bffbc7e5bfd5c48adc4e`.
+
+## Baseline transition: Kubernetes OOMKilled (rules-config-v5)
+
+- Added INC-FT011-03 (diagnose) and INC-FT011-04 (abstain), recorded on a kind v1.32.2 lab cluster.
+- Earlier incidents are unchanged.
+- Old sha256: `804cf913016245fd2d3442d7944a8544ae235a1fade7bffbc7e5bfd5c48adc4e`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-oom.json`.
+- New sha256: `1dad88f594370de62701ec4611cdb15146b9486c9899822b015a3110be4730eb`.

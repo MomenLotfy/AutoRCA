@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT011-03",
+  "description": "Recorded kind pod with a 32Mi limit in CrashLoopBackOff.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT011",
+    "root_cause_label": "container_memory_limit_oom",
+    "key_evidence": [
+      {
+        "source": "k8s_pod",
+        "kind": "k8s_termination"
+      }
+    ]
+  },
+  "rationale": "Kubernetes reports OOMKilled, exit 137, and the container has a memory limit.",
+  "tags": [
+    "supported",
+    "ft011",
+    "real-recording"
+  ]
+}
