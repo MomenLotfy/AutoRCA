@@ -10,44 +10,13 @@ Raw Inputs → Observations → Evidence → Rule Engine → Hypotheses
 
 ## التشغيل
 
-```bash
+~~~bash
 pip install -r requirements.txt
-pytest tests/ -v
-```
+python -m pytest tests -q
+python -m evaluation.gate
+~~~
 
-87 اختبار يمرّون بنجاح، مقسّمين لتسع طبقات:
-- `test_rules_config.py` (10): تحقق Fail Fast من كل خلل بنيوي محتمل في
-  rules.config.json — مكان واحد فقط يكتشف كل هذه الأخطاء.
-- `test_smoke.py` (14): سيناريوهات end-to-end + اختبارات regression،
-  بما فيها اختبار order-independence لبَق حقيقي اتصحح (راجع Bug الرابع
-  في TECHNICAL_DEBT.md).
-- `test_rca_request_builder.py` (3): بناء RCARequest + severity_policy الفعلي.
-- `test_schema_validation.py` (13): تحقق آلي عبر `jsonschema` أن كل مخرج
-  فعلي يطابق `schemas/*.json` حرفيًا.
-- `test_final_rca_validator.py` (9): تحقق أن الـ LLM لم يخالف القرار الحتمي.
-- `test_collectors_and_cli.py` (11): تشغيل GitCollector/FileCollector/CLI
-  فعليًا على git repository حقيقي (مبني داخل الاختبار نفسه بـ commit
-  حقيقي)، وليس على نصوص مصطنعة.
-- `test_llm_integration.py` (5): التحقق من عزل RCARequest، وسياسة الـ prompt،
-  ومرور FinalRCAValidator، والفشل الصريح عند تعطل مزود الـ LLM أو غياب
-  credentials.
-- `test_confidence_and_dedup.py` (10): منع تكرار نفس الدليل من مصدرين، سقف
-  أوزان التعزيز (الثقة لا تصل إلى 1.0 من حادثة واحدة)، وزن CR005، ورفض
-  الإعدادات التي تنقصها أوزان في وقت التحميل.
-- `test_web_security.py` (10): التوكن الإلزامي، حد الطلبات، رفض المسارات
-  خارج الجذور المسموحة، ورؤوس الحماية، ورفض الاستماع للعالم بلا حماية.
-
-راجع `docs/TECHNICAL_DEBT.md` لتوثيق كل خطأ حقيقي تم اكتشافه وتصحيحه
-أثناء التطوير الفعلي.
-
-ملاحظتان على حساب الترجيح بعد الإصلاحات:
-- **تجميع الأدلة المتطابقة:** نفس العطل في نفس الملف ونفس السطر بنفس
-  البيانات يُحسب دليلًا واحدًا، حتى لو وصل من أكثر من مصدر
-  (`evidence/evidence_builder.py`).
-- **سقف التعزيز:** مجموع أوزان الأدلة الإضافية للفرضية الواحدة محدود بـ
-  `corroboration_rules.max_total_additional_weight` في `rules.config.json`،
-  فلا تصل الثقة إلى 1.0 من حادثة واحدة. و`RulesConfig` يرفض أي إعداد فيه
-  قاعدة تصنيف قادرة على إنتاج أدلة إضافية بلا وزن في الجدول.
+راجع `docs/TECHNICAL_DEBT.md` للدين الفني، و`docs/EVALUATION_BASELINE.md` لخط أساس التقييم.
 
 ## تشغيل CLI على حادثة حقيقية
 
@@ -217,12 +186,28 @@ autorca/
 
 ## أنواع الأعطال المدعومة
 
-| الرمز | النوع | الحالة |
+| الرمز | النوع | المصادر |
 |---|---|---|
-| FT001 | Missing Environment Variable | ✅ مطبَّق بالكامل |
-| FT002 | Missing Dependency | ✅ مطبَّق بالكامل |
-| FT003 | Port Conflict | ✅ مطبَّق بالكامل |
-| FT004–FT010 | أنواع أخرى | 🔶 معرَّفة في Taxonomy فقط |
+| FT001 | Missing Environment Variable | traceback, git diff, CI log, docker log |
+| FT002 | Missing Dependency | traceback, git diff |
+| FT003 | Port Conflict | docker log |
+| FT011 | Container Memory Limit OOM | docker events + kernel log |
+| FT004-FT010 | معرَّفة في Taxonomy فقط | - |
+
+### تشخيص OOM
+
+~~~bash
+docker events --since <start> --until <end> --format '{{json .}}' > docker_events.jsonl
+sudo journalctl -k -o short-unix --since "@<start>" --until "@<end>" > kernel.log
+python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
+  --docker-events "$PWD/docker_events.jsonl" --kernel-log "$PWD/kernel.log"
+~~~
+
+لا يشخّص إلا لو سطر OOM من النوع `CONSTRAINT_MEMCG` وحدث `die` بكود 137 لنفس الـ container خلال 5 ثوانٍ، وإلا يمتنع.
+مدعوم: cgroup v2 مع systemd driver. الويب لا يستقبل هذين المصدرين بعد.
+سجل الـ kernel قد يحتوي اسم الجهاز؛ احذفه قبل المشاركة.
+
+أكواد الخروج: `0` تشخيص، `2` امتناع، `1` فشل، `3` منصة غير مدعومة.
 
 ## الأمان: الوصول للملفات (Sprint 5)
 
@@ -243,14 +228,18 @@ autorca/
 | alternates مرفوض | مستودع فيه `objects/info/alternates` يتوقف |
 | ويندوز مرفوض عند البدء | `exit 2` برسالة واحدة، بلا traceback |
 
-## الخطوات التالية (غير مكتملة بعد)
-- ربط LLM حقيقي بدل `fix_hints` الثابتة (المكان جاهز: `rca_request_builder.py` → `final_rca_validator.py`)
-- GitHub Actions API integration (استدعاء حي بدل ملفات محفوظة يدويًا)
-- Docker daemon / Kubernetes Collectors (لجلب logs مباشرة من بيئة التشغيل)
-- `models/*.py` — تمثيل Python كامل مطابق لـ schemas/*.json
-\n## Development Notes
-\n### Development
-\n### Development
+## حالة المشروع والناقص
+
+- [ ] CI ثابت (اختبارا shutdown متذبذبان)
+- [ ] Kubernetes: OOMKilled و CrashLoopBackOff من ناتج `kubectl -o json`
+- [ ] مخرج JSON بدون LLM وتكامل GitHub Actions
+- [ ] تقرير كامل: provenance و severity والأدلة الناقصة والمناقضة والخطوات المقترحة
+- [ ] الويب: المصادر الجديدة ورفع الملفات وسجل التحقيقات
+- [ ] Correlation زمني عام (الموجود: OOM فقط)
+- [ ] دقة التشخيص: FT001 recall = 0.375 على corpus صغير
+- [ ] حوادث حقيقية أكثر في الـ corpus
+- [ ] قياسات أداء، وسجل العمليات الفرعية (TD-011)
+- [ ] Packaging و Docker image ودليل تشغيل ونشر
 
 ## الترخيص
 
