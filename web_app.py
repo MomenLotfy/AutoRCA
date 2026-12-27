@@ -1147,11 +1147,18 @@ def main() -> int:
     AutoRCAHandler.limiter = RateLimiter()
 
     port = int(os.environ.get("PORT") or os.environ.get("AUTORCA_WEB_PORT") or "5000")
+    # A SIGTERM right after listen() must drain, not kill the process.
+    stop_signals = {signal.SIGTERM, signal.SIGINT}
+    signal.pthread_sigmask(signal.SIG_BLOCK, stop_signals)
     try:
         server = ThreadingHTTPServer((settings.host, port), AutoRCAHandler)
     except OSError:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, stop_signals)
         print(f"[error] The server could not listen on the requested address.", file=sys.stderr)
         return 2
+    lifecycle = ShutdownLifecycle(server)
+    previous = lifecycle.install()
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, stop_signals)
 
     print(f"AutoRCA UI listening on http://{settings.host}:{port} (token required)", flush=True)
     print(f"Platform: {platform_name} (Linux is fully supported; macOS is best-effort).", flush=True)
@@ -1167,9 +1174,6 @@ def main() -> int:
     )
     # الإيقاف بيتنادى من thread تاني: server.shutdown() من داخل الـhandler
     # بيعمل deadlock. السياسة كلها في ShutdownLifecycle (قابلة للاختبار).
-    lifecycle = ShutdownLifecycle(server)
-    previous = lifecycle.install()
-
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -23,6 +23,7 @@ import io
 import json
 import os
 import re
+import select
 import signal
 import socket
 import subprocess
@@ -693,6 +694,7 @@ class _ShutdownServer:
                 "AUTORCA_WEB_PORT": str(self.port),
                 "AUTORCA_WEB_TOKEN": SD_TOKEN,
                 "AUTORCA_ALLOWED_ROOTS": str(root),
+                "AUTORCA_RATE_LIMIT": "10000",
             }
         )
         self.process = subprocess.Popen(
@@ -780,8 +782,9 @@ class _ShutdownPartialRequest:
     """
 
     def __init__(self, port: int, payload: dict):
-        self._body = json.dumps(payload).encode("utf-8")
+        self._body = json.dumps(payload).encode("utf-8") + b" " * 200
         self._sent = 0
+        self._lock = threading.Lock()
         self._socket = socket.create_connection(("127.0.0.1", port), timeout=60)
         head = (
             "POST /api/analyze HTTP/1.1\r\n"
@@ -797,7 +800,9 @@ class _ShutdownPartialRequest:
         self._sent = max(1, len(self._body) // 4)
 
     def release(self, timeout: float = 60.0) -> tuple[int, dict]:
-        self._socket.sendall(self._body[self._sent:])
+        with self._lock:
+            self._socket.sendall(self._body[self._sent:])
+            self._sent = len(self._body)
         self._socket.settimeout(timeout)
         raw = b""
         while b"\r\n\r\n" not in raw:
@@ -828,14 +833,19 @@ class _ShutdownPartialRequest:
                 if stop.is_set():
                     return
                 try:
-                    self._socket.sendall(b" ")
-                    self._sent += 1
+                    with self._lock:
+                        if self._sent < len(self._body) - 1:
+                            self._socket.sendall(self._body[self._sent:self._sent + 1])
+                            self._sent += 1
                 except OSError:
                     return
 
         thread = threading.Thread(target=_run, daemon=True)
         thread.start()
         return thread
+
+    def answered(self) -> bool:
+        return bool(select.select([self._socket], [], [], 0)[0])
 
     def close(self) -> None:
         try:
@@ -941,7 +951,12 @@ def _fill_every_analysis_slot(server, payload, holders, stop, timeout: float = 2
     last = None
     while time.time() < limit:
         last = _sd_post_status(server.port, payload)
-        if last[0] == 503 and last[2].get("Retry-After") == "5":
+        refused = [i for i, h in enumerate(holders) if h.answered()]
+        for i in refused:
+            holders[i].close()
+            holders[i] = _ShutdownPartialRequest(server.port, payload)
+            holders[i].dribble(seconds=120, stop=stop)
+        if not refused and last[0] == 503 and last[2].get("Retry-After") == "5":
             return last
         time.sleep(0.02)
     pytest.fail(
@@ -1046,12 +1061,11 @@ import socket as _sd_socket
 def test_expedited_shutdown_runs_the_close_path(tmp_path):
     """Second signal: expedited report, then the real close path, then exit 1."""
     server = _ShutdownServer(tmp_path)
-    in_flight = None
+    holders = []
     stop = threading.Event()
     try:
         payload = _sd_payload(tmp_path)
-        in_flight = _ShutdownPartialRequest(server.port, payload)
-        in_flight.dribble(seconds=40, stop=stop)
+        _fill_every_analysis_slot(server, payload, holders, stop)
 
         server.signal(signal.SIGTERM)
         server.report("begin", timeout=10)
@@ -1083,8 +1097,8 @@ def test_expedited_shutdown_runs_the_close_path(tmp_path):
         assert phases.index("expedited") < phases.index("closed")
     finally:
         stop.set()
-        if in_flight is not None:
-            in_flight.close()
+        for holder in holders:
+            holder.close()
         server.stop()
 
 
