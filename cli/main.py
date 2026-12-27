@@ -120,6 +120,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--docker-log", default=None, help="Path to a real docker output file.")
     analyze.add_argument("--docker-events", default=None, help="Output of: docker events --format '{{json .}}'.")
     analyze.add_argument("--kernel-log", default=None, help="Output of: journalctl -k -o short-unix.")
+    analyze.add_argument("--k8s-pod", default=None, help="Output of: kubectl get pod NAME -o json.")
     analyze.add_argument("--ci-log", default=None, help="Path to a real CI log file.")
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
@@ -202,6 +203,8 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector, polic
         sources["docker_events"] = _read_source(policy, args.docker_events)
     if args.kernel_log:
         sources["kernel_log"] = _read_source(policy, args.kernel_log)
+    if args.k8s_pod:
+        sources["k8s_pod"] = _read_source(policy, args.k8s_pod)
     if args.ci_log:
         sources["ci_log"] = _read_source(policy, args.ci_log)
 
@@ -315,6 +318,7 @@ def run_analyze(args: argparse.Namespace) -> int:
                             or sources.get("ci_log")
                             or sources.get("docker_output")
                             or sources.get("kernel_log")
+                            or sources.get("k8s_pod")
                         ),
                     )
                     final_rca = LLMAnalysisService(

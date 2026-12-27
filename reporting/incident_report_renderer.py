@@ -31,6 +31,7 @@ _SOURCE_LABELS = {
     "test_output": "Test output",
     "docker_events": "Docker events",
     "kernel_log": "Kernel log",
+    "k8s_pod": "Kubernetes pod",
 }
 
 

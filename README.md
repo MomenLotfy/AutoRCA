@@ -191,7 +191,7 @@ autorca/
 | FT001 | Missing Environment Variable | traceback, git diff, CI log, docker log |
 | FT002 | Missing Dependency | traceback, git diff |
 | FT003 | Port Conflict | docker log |
-| FT011 | Container Memory Limit OOM | docker events + kernel log |
+| FT011 | Container Memory Limit OOM | docker events + kernel log، أو `--k8s-pod` |
 | FT004-FT010 | معرَّفة في Taxonomy فقط | - |
 
 ### تشخيص OOM
@@ -231,7 +231,7 @@ python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
 ## حالة المشروع والناقص
 
 - [ ] CI ثابت (اختبارا shutdown متذبذبان)
-- [ ] Kubernetes: OOMKilled و CrashLoopBackOff من ناتج `kubectl -o json`
+- [x] Kubernetes: OOMKilled من `kubectl get pod -o json` (CrashLoopBackOff عرض، وسببه من الـ logs)
 - [ ] مخرج JSON بدون LLM وتكامل GitHub Actions
 - [ ] تقرير كامل: provenance و severity والأدلة الناقصة والمناقضة والخطوات المقترحة
 - [ ] الويب: المصادر الجديدة ورفع الملفات وسجل التحقيقات

@@ -17,6 +17,7 @@ VALID_SOURCES: Tuple[str, ...] = (
     "docker_output",
     "docker_events",
     "kernel_log",
+    "k8s_pod",
     "test_output",
 )
 
