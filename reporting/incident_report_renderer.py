@@ -22,6 +22,7 @@ from typing import Dict, List, Optional
 from engine.rule_engine import Hypothesis
 from pipeline import PipelineResult
 from redaction import redact_text
+from reporting.missing_evidence import missing_evidence
 
 _SOURCE_LABELS = {
     "traceback": "Application traceback",
@@ -79,6 +80,7 @@ class IncidentReportRenderer:
         *,
         commit_sha: Optional[str] = None,
         confidence: Optional[float] = None,
+        severity: Optional[str] = None,
     ) -> str:
         if result.selected is None:
             body = self._render_no_root_cause(result)
@@ -89,6 +91,8 @@ class IncidentReportRenderer:
                 evidence_by_id=evidence_by_id,
                 commit_sha=commit_sha,
                 confidence=confidence,
+                severity=severity,
+                lines_by_id={o.id: o.location.line for o in result.observations},
             )
 
         extraction = self._render_extraction(result)
@@ -141,6 +145,14 @@ class IncidentReportRenderer:
                 lines.append(f"  - {h.label}  (score={h.score}, status={h.status})")
         elif reason in (None, "NO_MATCHING_EVIDENCE"):
             lines.append("No matching evidence found in the provided inputs.")
+        if result.observations:
+            lines += ["", "Observed (not enough to prove a cause):"]
+            for item in result.observations[:10]:
+                label = _SOURCE_LABELS.get(item.source, item.source)
+                lines.append(f"  - {label}: {str(item.raw_reference or '').strip()}")
+        needs = missing_evidence(result)
+        if needs:
+            lines += ["", "Missing evidence:"] + [f"  - {text}" for text in needs]
         return "\n".join(lines)
 
     def _render_selected(
@@ -150,6 +162,8 @@ class IncidentReportRenderer:
         evidence_by_id: Dict[str, dict],
         commit_sha: Optional[str],
         confidence: Optional[float],
+        severity: Optional[str] = None,
+        lines_by_id: Optional[Dict[str, int]] = None,
     ) -> str:
         confidence_value = confidence if confidence is not None else selected.score
         confidence_pct = round(confidence_value * 100)
@@ -164,6 +178,7 @@ class IncidentReportRenderer:
             "Confidence:",
             f"  {confidence_pct}%",
             "",
+            *(["Severity:", f"  {severity}", ""] if severity else []),
             "Supporting Evidence:",
             "",
         ]
@@ -176,11 +191,18 @@ class IncidentReportRenderer:
                 continue
             source_label = _SOURCE_LABELS.get(evidence["source"], evidence["source"])
             raw_ref = evidence.get("raw_reference") or "(no raw reference)"
-            lines.append(f"{marker} {source_label}")
+            line = (lines_by_id or {}).get(evidence.get("observation_id"))
+            numbered = evidence["source"] in ("docker_events", "kernel_log")
+            where = f" (line {line})" if line and numbered else ""
+            lines.append(f"{marker} {source_label}{where}")
             lines.append(f"    {raw_ref.strip()}")
             lines.append("")
 
-        if commit_sha:
+        uses_diff = any(
+            evidence_by_id.get(link.evidence_id, {}).get("source") == "git_diff"
+            for link in selected.links
+        )
+        if commit_sha and uses_diff:
             lines += ["Related Change:", f"  commit {commit_sha}", ""]
 
         fix_hint = self._fix_hints.get(selected.failure_type_id)
