@@ -164,3 +164,25 @@ failure_types:
     tags: [runtime, docker, memory]
     examples:
       - "oom-kill:constraint=CONSTRAINT_MEMCG"
+
+  - id: FT012
+    type: image_pull_failure
+    category: runtime
+    label: "Image Pull Failure"
+    description: "Kubernetes cannot pull the image."
+    status: implemented
+    default_severity: high
+    tags: [runtime, kubernetes]
+    examples:
+      - "image_pull_failure"
+
+  - id: FT013
+    type: missing_config_object
+    category: runtime
+    label: "Missing ConfigMap or Secret"
+    description: "A referenced ConfigMap, Secret or key is missing."
+    status: implemented
+    default_severity: high
+    tags: [runtime, kubernetes]
+    examples:
+      - "missing_config_object"

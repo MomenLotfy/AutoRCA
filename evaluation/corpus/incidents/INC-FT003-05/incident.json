@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-05",
+  "description": "Recorded kind pod on alpine binding one port twice.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "Errno 98 is a port conflict in musl wording too.",
+  "tags": [
+    "supported",
+    "ft003",
+    "real-recording"
+  ]
+}

@@ -13,7 +13,7 @@ _NODE_EADDRINUSE_PATTERN = re.compile(
 )
 
 _PYTHON_ADDRESS_IN_USE_PATTERN = re.compile(
-    r"OSError:\s*\[Errno 98\]\s*Address already in use",
+    r"OSError:\s*\[Errno 98\]\s*Address (?:already )?in use",
     re.IGNORECASE,
 )
 _NEARBY_PORT_PATTERN = re.compile(r"(?:port|:)\s*=?\s*(?P<port>\d{2,5})\b")

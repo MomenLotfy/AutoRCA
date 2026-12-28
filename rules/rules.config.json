@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v5",
+  "config_id": "rules-config-v6",
 
   "classification_rules": [
     {
@@ -108,6 +108,24 @@
       "produces_failure_type_id": "FT011",
       "classification_method": "rule",
       "description": "Kubernetes reports OOMKilled on a memory-limited container."
+    },
+    {
+      "id": "CR011",
+      "observation_kind": "k8s_waiting",
+      "source": "k8s_pod",
+      "conditions": [ { "field": "data.cause", "matches": "^image_pull$" } ],
+      "produces_failure_type_id": "FT012",
+      "classification_method": "rule",
+      "description": "Kubernetes cannot pull the container image."
+    },
+    {
+      "id": "CR012",
+      "observation_kind": "k8s_waiting",
+      "source": "k8s_pod",
+      "conditions": [ { "field": "data.cause", "matches": "^missing_config$" } ],
+      "produces_failure_type_id": "FT013",
+      "classification_method": "rule",
+      "description": "Kubernetes reports a missing ConfigMap, Secret or key."
     }
   ],
 
@@ -115,7 +133,9 @@
     "FT001": { "links": [ { "hypothesis_id": "RC_missing_env", "relation": "supports", "weight": 0.55 } ] },
     "FT002": { "links": [ { "hypothesis_id": "RC_missing_dependency", "relation": "supports", "weight": 0.55 } ] },
     "FT003": { "links": [ { "hypothesis_id": "RC_port_conflict", "relation": "supports", "weight": 0.60 } ] },
-    "FT011": { "links": [ { "hypothesis_id": "RC_container_oom", "relation": "supports", "weight": 0.60 } ] }
+    "FT011": { "links": [ { "hypothesis_id": "RC_container_oom", "relation": "supports", "weight": 0.60 } ] },
+    "FT012": { "links": [ { "hypothesis_id": "RC_image_pull", "relation": "supports", "weight": 0.60 } ] },
+    "FT013": { "links": [ { "hypothesis_id": "RC_missing_config", "relation": "supports", "weight": 0.60 } ] }
   },
 
   "corroboration_rules": {
@@ -131,7 +151,9 @@
       "CR007": 0.35,
       "CR008": 0.35,
       "CR009": 0.35,
-      "CR010": 0.35
+      "CR010": 0.35,
+      "CR011": 0.35,
+      "CR012": 0.35
     }
   },
 
@@ -184,6 +206,14 @@
         "min_supporting_evidence": 1,
         "requires_proven_context": false
       },
+      "RC_image_pull": {
+        "min_supporting_evidence": 1,
+        "requires_proven_context": false
+      },
+      "RC_missing_config": {
+        "min_supporting_evidence": 1,
+        "requires_proven_context": false
+      },
       "RC_port_conflict": {
         "min_supporting_evidence": 1,
         "requires_proven_context": false
@@ -212,7 +242,9 @@
     "FT001": "Restore the missing environment variable and redeploy the service.",
     "FT002": "Reinstall the missing package and ensure it is pinned in the dependency manifest, then redeploy.",
     "FT003": "Check for an existing process or container already bound to this port, stop it or reassign the port, then redeploy.",
-    "FT011": "The container was killed at its own memory limit. Check its memory usage against the limit, and rule out node memory pressure, before changing either."
+    "FT011": "The container was killed at its own memory limit. Check its memory usage against the limit, and rule out node memory pressure, before changing either.",
+    "FT012": "Check the image name and tag, that it exists in the registry, and the pull credentials.",
+    "FT013": "Create the missing ConfigMap, Secret or key in the pod namespace, or fix the reference."
   },
 
   "hypotheses_catalog": {
@@ -233,6 +265,18 @@
       "failure_type_id": "FT011",
       "label": "container_memory_limit_oom",
       "description": "The kernel killed the container process because the container reached its memory limit."
+    },
+    "RC_image_pull": {
+      "public_id": "RC5",
+      "failure_type_id": "FT012",
+      "label": "image_pull_failure",
+      "description": "The container cannot start because its image cannot be pulled."
+    },
+    "RC_missing_config": {
+      "public_id": "RC6",
+      "failure_type_id": "FT013",
+      "label": "missing_config_object",
+      "description": "The container cannot start because a ConfigMap, Secret or key it references does not exist."
     },
     "RC_port_conflict": {
       "public_id": "RC3",
