@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT015-01",
+  "description": "Recorded kind pod: unschedulable.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT015",
+    "root_cause_label": "unschedulable_pod",
+    "key_evidence": [
+      {
+        "source": "k8s_pod",
+        "kind": "k8s_unschedulable"
+      }
+    ]
+  },
+  "rationale": "Recorded kind pod: unschedulable.",
+  "tags": [
+    "supported",
+    "ft015",
+    "real-recording"
+  ]
+}

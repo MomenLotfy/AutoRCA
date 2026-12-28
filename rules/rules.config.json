@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v6",
+  "config_id": "rules-config-v7",
 
   "classification_rules": [
     {
@@ -126,7 +126,85 @@
       "produces_failure_type_id": "FT013",
       "classification_method": "rule",
       "description": "Kubernetes reports a missing ConfigMap, Secret or key."
+    },
+{
+  "id": "CR013",
+  "observation_kind": "k8s_liveness_kill",
+  "source": "k8s_events",
+  "conditions": [
+    {
+      "field": "data.namespace",
+      "matches": ".*"
     }
+  ],
+  "produces_failure_type_id": "FT007",
+  "classification_method": "rule",
+  "description": "Kubernetes killed the container because its liveness probe kept failing."
+},
+{
+  "id": "CR014",
+  "observation_kind": "fatal_exception",
+  "source": "traceback",
+  "conditions": [
+    {
+      "field": "data.exception",
+      "matches": "^ConnectionRefusedError$"
+    },
+    {
+      "field": "data.crash_proven",
+      "matches": "^true$"
+    }
+  ],
+  "produces_failure_type_id": "FT009",
+  "classification_method": "rule",
+  "description": "The process exited because a connection it needs was refused. Why the other side refused is not known."
+},
+{
+  "id": "CR015",
+  "observation_kind": "fatal_exception",
+  "source": "traceback",
+  "conditions": [
+    {
+      "field": "data.exception",
+      "matches": "^PermissionError$"
+    },
+    {
+      "field": "data.crash_proven",
+      "matches": "^true$"
+    }
+  ],
+  "produces_failure_type_id": "FT010",
+  "classification_method": "rule",
+  "description": "The process exited because the operating system denied it access."
+},
+{
+  "id": "CR016",
+  "observation_kind": "k8s_bad_command",
+  "source": "k8s_pod",
+  "conditions": [
+    {
+      "field": "data.container",
+      "matches": ".+"
+    }
+  ],
+  "produces_failure_type_id": "FT014",
+  "classification_method": "rule",
+  "description": "The container cannot start because its command cannot be executed."
+},
+{
+  "id": "CR017",
+  "observation_kind": "k8s_unschedulable",
+  "source": "k8s_pod",
+  "conditions": [
+    {
+      "field": "data.pod",
+      "matches": ".+"
+    }
+  ],
+  "produces_failure_type_id": "FT015",
+  "classification_method": "rule",
+  "description": "No node can run the pod."
+}
   ],
 
   "hypothesis_rules": {
@@ -135,7 +213,12 @@
     "FT003": { "links": [ { "hypothesis_id": "RC_port_conflict", "relation": "supports", "weight": 0.60 } ] },
     "FT011": { "links": [ { "hypothesis_id": "RC_container_oom", "relation": "supports", "weight": 0.60 } ] },
     "FT012": { "links": [ { "hypothesis_id": "RC_image_pull", "relation": "supports", "weight": 0.60 } ] },
-    "FT013": { "links": [ { "hypothesis_id": "RC_missing_config", "relation": "supports", "weight": 0.60 } ] }
+    "FT013": { "links": [ { "hypothesis_id": "RC_missing_config", "relation": "supports", "weight": 0.60 } ] },
+    "FT007": { "links": [ { "hypothesis_id": "RC_failing_liveness_probe", "relation": "supports", "weight": 0.60 } ] },
+    "FT009": { "links": [ { "hypothesis_id": "RC_dependency_unreachable", "relation": "supports", "weight": 0.60 } ] },
+    "FT010": { "links": [ { "hypothesis_id": "RC_permission_denied", "relation": "supports", "weight": 0.60 } ] },
+    "FT014": { "links": [ { "hypothesis_id": "RC_bad_command", "relation": "supports", "weight": 0.60 } ] },
+    "FT015": { "links": [ { "hypothesis_id": "RC_unschedulable_pod", "relation": "supports", "weight": 0.60 } ] }
   },
 
   "corroboration_rules": {
@@ -153,7 +236,12 @@
       "CR009": 0.35,
       "CR010": 0.35,
       "CR011": 0.35,
-      "CR012": 0.35
+      "CR012": 0.35,
+      "CR013": 0.35,
+      "CR014": 0.35,
+      "CR015": 0.35,
+      "CR016": 0.35,
+      "CR017": 0.35
     }
   },
 
@@ -214,6 +302,11 @@
         "min_supporting_evidence": 1,
         "requires_proven_context": false
       },
+      "RC_failing_liveness_probe": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_dependency_unreachable": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_permission_denied": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_bad_command": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_unschedulable_pod": { "min_supporting_evidence": 1, "requires_proven_context": false },
       "RC_port_conflict": {
         "min_supporting_evidence": 1,
         "requires_proven_context": false
@@ -244,7 +337,12 @@
     "FT003": "Check for an existing process or container already bound to this port, stop it or reassign the port, then redeploy.",
     "FT011": "The container was killed at its own memory limit. Check its memory usage against the limit, and rule out node memory pressure, before changing either.",
     "FT012": "Check the image name and tag, that it exists in the registry, and the pull credentials.",
-    "FT013": "Create the missing ConfigMap, Secret or key in the pod namespace, or fix the reference."
+    "FT013": "Create the missing ConfigMap, Secret or key in the pod namespace, or fix the reference.",
+    "FT007": "Check why the probe fails: its path, port, timeout, or an application that stopped responding.",
+    "FT009": "Check that the dependency is running and that the host and port are correct.",
+    "FT010": "Check the container user, securityContext and file or volume ownership.",
+    "FT014": "Check command and args in the pod spec and the entrypoint in the image.",
+    "FT015": "Read the scheduler message: node selectors, affinity, taints or resource requests."
   },
 
   "hypotheses_catalog": {
@@ -278,6 +376,11 @@
       "label": "missing_config_object",
       "description": "The container cannot start because a ConfigMap, Secret or key it references does not exist."
     },
+    "RC_failing_liveness_probe": {"public_id": "RC7", "failure_type_id": "FT007", "label": "failing_liveness_probe", "description": "Kubernetes killed the container because its liveness probe kept failing."},
+    "RC_dependency_unreachable": {"public_id": "RC8", "failure_type_id": "FT009", "label": "dependency_unreachable", "description": "The process exited because a connection it needs was refused. Why the other side refused is not known."},
+    "RC_permission_denied": {"public_id": "RC9", "failure_type_id": "FT010", "label": "permission_denied", "description": "The process exited because the operating system denied it access."},
+    "RC_bad_command": {"public_id": "RC10", "failure_type_id": "FT014", "label": "bad_command", "description": "The container cannot start because its command cannot be executed."},
+    "RC_unschedulable_pod": {"public_id": "RC11", "failure_type_id": "FT015", "label": "unschedulable_pod", "description": "No node can run the pod."},
     "RC_port_conflict": {
       "public_id": "RC3",
       "failure_type_id": "FT003",

@@ -18,7 +18,7 @@ from cli.main import main  # noqa: E402
 FILES = {
     "AUTORCA_TRACEBACK": "--traceback", "AUTORCA_DOCKER_LOG": "--docker-log",
     "AUTORCA_DOCKER_EVENTS": "--docker-events", "AUTORCA_KERNEL_LOG": "--kernel-log",
-    "AUTORCA_K8S_POD": "--k8s-pod", "AUTORCA_CI_LOG": "--ci-log",
+    "AUTORCA_K8S_POD": "--k8s-pod", "AUTORCA_K8S_EVENTS": "--k8s-events", "AUTORCA_CI_LOG": "--ci-log",
 }
 
 

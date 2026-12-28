@@ -47,6 +47,23 @@ def failing_containers(pod: dict) -> list:
             if c.get("restartCount", 0) or c.get("state", {}).get("terminated", {}).get("exitCode", 0)]
 
 
+def events_of(pod_name, namespace, context) -> dict:
+    """The pod's events, reduced to the fields used and redacted."""
+    got = _kubectl(context, "get", "events", f"--namespace={namespace}",
+                   f"--field-selector=involvedObject.name={pod_name}", "-o", "json")
+    items = []
+    if got.returncode == 0:
+        document = json.loads(got.stdout)
+        if document.get("kind") == "List":
+            for event in document["items"]:
+                about = event.get("involvedObject", {})
+                items.append({
+                    "type": event.get("type"), "reason": event.get("reason"),
+                    "message": redact_text(str(event.get("message", ""))),
+                    "involvedObject": {k: about.get(k) for k in ("kind", "name", "namespace", "fieldPath") if about.get(k)}})
+    return {"kind": "List", "items": items}
+
+
 def collect(pod_name, namespace, context, out: Path) -> list:
     """Write the evidence files and return the matching analyze flags."""
     got = _kubectl(context, "get", "pod", pod_name, f"--namespace={namespace}", "-o", "json")
@@ -55,6 +72,11 @@ def collect(pod_name, namespace, context, out: Path) -> list:
     pod = sanitize(json.loads(got.stdout))
     (out / "pod.json").write_text(json.dumps(pod, indent=2), encoding="utf-8")
     flags = [f"--k8s-pod={out / 'pod.json'}"]
+
+    events = events_of(pod_name, namespace, context)
+    if events["items"]:
+        (out / "events.json").write_text(json.dumps(events, indent=2), encoding="utf-8")
+        flags.append(f"--k8s-events={out / 'events.json'}")
 
     logs = []
     for container in failing_containers(pod):
