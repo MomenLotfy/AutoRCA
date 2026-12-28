@@ -36,3 +36,23 @@ jobs:
           # اختبارات تبني مستودع Git حقيقي وتعمل commit لملف .env.
           GIT_CONFIG_NOSYSTEM: "1"
         run: python -m pytest tests/ -v
+
+  action-smoke:
+    name: AutoRCA action on real recordings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: oom
+        uses: ./
+        with:
+          k8s-pod: evaluation/corpus/incidents/INC-FT011-03/pod.json
+          diff: "false"
+      - id: plain137
+        uses: ./
+        with:
+          k8s-pod: evaluation/corpus/incidents/INC-FT011-04/pod.json
+          diff: "false"
+      - env:
+          OOM: ${{ steps.oom.outputs.status }}
+          PLAIN: ${{ steps.plain137.outputs.status }}
+        run: test "$OOM" = diagnosed && test "$PLAIN" = abstained
