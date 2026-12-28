@@ -291,3 +291,10 @@ KeyError: 'PORT'
 - Earlier incidents are unchanged.
 - Old sha256: `804cf913016245fd2d3442d7944a8544ae235a1fade7bffbc7e5bfd5c48adc4e`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-oom.json`.
 - New sha256: `1dad88f594370de62701ec4611cdb15146b9486c9899822b015a3110be4730eb`.
+
+## Baseline transition: Kubernetes causes (rules-config-v6)
+
+- Added INC-FT012-01, INC-FT013-01, INC-FT003-05 and INC-DECOY-05, recorded on a kind lab cluster.
+- Earlier incidents are unchanged.
+- Old sha256: `1dad88f594370de62701ec4611cdb15146b9486c9899822b015a3110be4730eb`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-causes.json`.
+- New sha256: `e0a67b520a52b2649497aa4a6c052ae50fa178ea71756b194c199f194158738a`.
