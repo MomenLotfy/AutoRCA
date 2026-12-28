@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-09",
+  "description": "Recorded kind pod crashing on a missing environment variable.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "traceback": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "key_error"
+      }
+    ]
+  },
+  "rationale": "Uncaught os.environ KeyError and the pod exited 1.",
+  "tags": [
+    "supported",
+    "ft001",
+    "real-recording"
+  ]
+}
