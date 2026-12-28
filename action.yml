@@ -14,6 +14,9 @@ inputs:
   kernel-log:
     description: journalctl -k -o short-unix file
     default: ""
+  k8s-events:
+    description: kubectl get events -o json file
+    default: ""
   k8s-pod:
     description: kubectl get pod -o json file
     default: ""
@@ -55,6 +58,7 @@ runs:
         AUTORCA_DOCKER_LOG: ${{ inputs.docker-log }}
         AUTORCA_DOCKER_EVENTS: ${{ inputs.docker-events }}
         AUTORCA_KERNEL_LOG: ${{ inputs.kernel-log }}
+        AUTORCA_K8S_EVENTS: ${{ inputs.k8s-events }}
         AUTORCA_K8S_POD: ${{ inputs.k8s-pod }}
         AUTORCA_CI_LOG: ${{ inputs.ci-log }}
         AUTORCA_ENVIRONMENT: ${{ inputs.environment }}

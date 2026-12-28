@@ -1,29 +1,31 @@
 {
   "corpus": {
-    "expected_abstain": 18,
-    "expected_diagnose": 24,
-    "incidents": 42
+    "expected_abstain": 20,
+    "expected_diagnose": 29,
+    "incidents": 49
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v6",
+    "rules_config_id": "rules-config-v7",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
       "FT002",
       "FT003",
+      "FT007",
+      "FT009",
+      "FT010",
       "FT011",
       "FT012",
-      "FT013"
+      "FT013",
+      "FT014",
+      "FT015"
     ],
     "unsupported_failure_types": [
       "FT004",
       "FT005",
       "FT006",
-      "FT007",
-      "FT008",
-      "FT009",
-      "FT010"
+      "FT008"
     ]
   },
   "incidents": [
@@ -249,6 +251,50 @@
       "expected_root_cause_label": null,
       "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
       "incident_id": "INC-DECOY-05",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "decoy",
+        "real-recording"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-DECOY-06",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "decoy",
+        "real-recording"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-DECOY-07",
       "key_evidence_missing": [],
       "selected_evidence": [],
       "severity": null,
@@ -1337,6 +1383,61 @@
       "top_candidate": null
     },
     {
+      "actual_failure_type_id": "FT007",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "failing_liveness_probe",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT007",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "failing_liveness_probe",
+      "explanation": "النظام اختار FT007 (failing_liveness_probe) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT007-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR013",
+          "data": {
+            "field": "spec.containers{app}",
+            "namespace": "default",
+            "pod": "liveness"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT007",
+          "raw_reference": "pod=default/liveness spec.containers{app}: liveness probe failed and the kubelet killed the container",
+          "source": "k8s_events"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft007",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR013",
+            "data": {
+              "field": "spec.containers{app}",
+              "namespace": "default",
+              "pod": "liveness"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT007",
+            "raw_reference": "pod=default/liveness spec.containers{app}: liveness probe failed and the kubelet killed the container",
+            "source": "k8s_events"
+          }
+        ],
+        "failure_type_id": "FT007",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": null,
       "actual_outcome": "abstain",
       "actual_root_cause_label": null,
@@ -1381,6 +1482,59 @@
       "top_candidate": null
     },
     {
+      "actual_failure_type_id": "FT009",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "dependency_unreachable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT009",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "dependency_unreachable",
+      "explanation": "النظام اختار FT009 (dependency_unreachable) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT009-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR014",
+          "data": {
+            "crash_proven": "true",
+            "exception": "ConnectionRefusedError"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT009",
+          "raw_reference": "ConnectionRefusedError: [Errno 111] Connection refused",
+          "source": "traceback"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft009",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR014",
+            "data": {
+              "crash_proven": "true",
+              "exception": "ConnectionRefusedError"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT009",
+            "raw_reference": "ConnectionRefusedError: [Errno 111] Connection refused",
+            "source": "traceback"
+          }
+        ],
+        "failure_type_id": "FT009",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": null,
       "actual_outcome": "abstain",
       "actual_root_cause_label": null,
@@ -1401,6 +1555,59 @@
         "ft010"
       ],
       "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": "FT010",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "permission_denied",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT010",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "permission_denied",
+      "explanation": "النظام اختار FT010 (permission_denied) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT010-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR015",
+          "data": {
+            "crash_proven": "true",
+            "exception": "PermissionError"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT010",
+          "raw_reference": "PermissionError: [Errno 13] Permission denied: '/etc/autorca'",
+          "source": "traceback"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft010",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR015",
+            "data": {
+              "crash_proven": "true",
+              "exception": "PermissionError"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT010",
+            "raw_reference": "PermissionError: [Errno 13] Permission denied: '/etc/autorca'",
+            "source": "traceback"
+          }
+        ],
+        "failure_type_id": "FT010",
+        "score": 0.6,
+        "status": "selected"
+      }
     },
     {
       "actual_failure_type_id": "FT011",
@@ -1715,10 +1922,118 @@
         "score": 0.6,
         "status": "selected"
       }
+    },
+    {
+      "actual_failure_type_id": "FT014",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "bad_command",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT014",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "bad_command",
+      "explanation": "النظام اختار FT014 (bad_command) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT014-01",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR016",
+          "data": {
+            "container": "app",
+            "namespace": "default",
+            "pod": "bad-command"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT014",
+          "raw_reference": "pod=default/bad-command container=app exec: \"/app/start.sh\": stat /app/start.sh: no such file or directory",
+          "source": "k8s_pod"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft014",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR016",
+            "data": {
+              "container": "app",
+              "namespace": "default",
+              "pod": "bad-command"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT014",
+            "raw_reference": "pod=default/bad-command container=app exec: \"/app/start.sh\": stat /app/start.sh: no such file or directory",
+            "source": "k8s_pod"
+          }
+        ],
+        "failure_type_id": "FT014",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT015",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "unschedulable_pod",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT015",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "unschedulable_pod",
+      "explanation": "النظام اختار FT015 (unschedulable_pod) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT015-01",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR017",
+          "data": {
+            "namespace": "default",
+            "pod": "unschedulable"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT015",
+          "raw_reference": "pod=default/unschedulable Unschedulable: 0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+          "source": "k8s_pod"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft015",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR017",
+            "data": {
+              "namespace": "default",
+              "pod": "unschedulable"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT015",
+            "raw_reference": "pod=default/unschedulable Unschedulable: 0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.",
+            "source": "k8s_pod"
+          }
+        ],
+        "failure_type_id": "FT015",
+        "score": 0.6,
+        "status": "selected"
+      }
     }
   ],
   "metrics": {
-    "abstention_rate": 0.5714,
+    "abstention_rate": 0.5306,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -1745,10 +2060,10 @@
         "wrong_type": 0
       },
       "decoy": {
-        "correct_abstention": 7,
+        "correct_abstention": 9,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 7,
+        "incidents": 9,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1818,9 +2133,9 @@
       },
       "ft007": {
         "correct_abstention": 1,
-        "correct_diagnosis": 0,
+        "correct_diagnosis": 1,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 2,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1834,17 +2149,17 @@
       },
       "ft009": {
         "correct_abstention": 1,
-        "correct_diagnosis": 0,
+        "correct_diagnosis": 1,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 2,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
       "ft010": {
         "correct_abstention": 1,
-        "correct_diagnosis": 0,
+        "correct_diagnosis": 1,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 2,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1865,6 +2180,22 @@
         "wrong_type": 0
       },
       "ft013": {
+        "correct_abstention": 0,
+        "correct_diagnosis": 1,
+        "false_diagnosis": 0,
+        "incidents": 1,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
+      "ft014": {
+        "correct_abstention": 0,
+        "correct_diagnosis": 1,
+        "false_diagnosis": 0,
+        "incidents": 1,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
+      "ft015": {
         "correct_abstention": 0,
         "correct_diagnosis": 1,
         "false_diagnosis": 0,
@@ -1937,10 +2268,10 @@
         "wrong_type": 0
       },
       "real-recording": {
-        "correct_abstention": 3,
-        "correct_diagnosis": 6,
+        "correct_abstention": 5,
+        "correct_diagnosis": 11,
         "false_diagnosis": 0,
-        "incidents": 9,
+        "incidents": 16,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1954,9 +2285,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 18,
+        "correct_diagnosis": 23,
         "false_diagnosis": 0,
-        "incidents": 24,
+        "incidents": 29,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -1994,8 +2325,8 @@
       }
     },
     "classification_counts": {
-      "correct_abstention": 18,
-      "correct_diagnosis": 18,
+      "correct_abstention": 20,
+      "correct_diagnosis": 23,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -2009,8 +2340,8 @@
       },
       "0.60": {
         "accuracy": 1.0,
-        "correct": 7,
-        "diagnoses": 7,
+        "correct": 12,
+        "diagnoses": 12,
         "incorrect": 0
       },
       "0.90": {
@@ -2031,73 +2362,178 @@
         "FT001": 0,
         "FT002": 0,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 0,
         "FT013": 0,
-        "NOT_DIAGNOSED": 18
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 20
       },
       "FT001": {
         "FT001": 4,
         "FT002": 0,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 0,
         "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
         "NOT_DIAGNOSED": 5
       },
       "FT002": {
         "FT001": 0,
         "FT002": 5,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 0,
         "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
         "NOT_DIAGNOSED": 1
       },
       "FT003": {
         "FT001": 0,
         "FT002": 0,
         "FT003": 5,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 0,
         "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT007": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT007": 1,
+        "FT009": 0,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT009": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT007": 0,
+        "FT009": 1,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT010": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 1,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
         "NOT_DIAGNOSED": 0
       },
       "FT011": {
         "FT001": 0,
         "FT002": 0,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 2,
         "FT012": 0,
         "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
         "NOT_DIAGNOSED": 0
       },
       "FT012": {
         "FT001": 0,
         "FT002": 0,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 1,
         "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
         "NOT_DIAGNOSED": 0
       },
       "FT013": {
         "FT001": 0,
         "FT002": 0,
         "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
         "FT011": 0,
         "FT012": 0,
         "FT013": 1,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT014": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 1,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT015": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT007": 0,
+        "FT009": 0,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 1,
         "NOT_DIAGNOSED": 0
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.25,
-    "expected_abstain": 18,
-    "expected_diagnose": 24,
+    "decision_error_rate": 0.2069,
+    "expected_abstain": 20,
+    "expected_diagnose": 29,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.25,
-    "macro_f1_supported": 0.9207,
+    "incorrect_abstention_rate": 0.2069,
+    "macro_f1_supported": 0.9568,
     "per_type": {
       "FT001": {
         "f1": 0.6153,
@@ -2132,6 +2568,39 @@
         "support": 5,
         "true_positives": 5
       },
+      "FT007": {
+        "f1": 1.0,
+        "failure_type_id": "FT007",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
+      },
+      "FT009": {
+        "f1": 1.0,
+        "failure_type_id": "FT009",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
+      },
+      "FT010": {
+        "f1": 1.0,
+        "failure_type_id": "FT010",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
+      },
       "FT011": {
         "f1": 1.0,
         "failure_type_id": "FT011",
@@ -2164,9 +2633,31 @@
         "recall": 1.0,
         "support": 1,
         "true_positives": 1
+      },
+      "FT014": {
+        "f1": 1.0,
+        "failure_type_id": "FT014",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
+      },
+      "FT015": {
+        "f1": 1.0,
+        "failure_type_id": "FT015",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 1,
+        "recall": 1.0,
+        "support": 1,
+        "true_positives": 1
       }
     },
-    "total_incidents": 42
+    "total_incidents": 49
   },
   "schema_version": 1
 }

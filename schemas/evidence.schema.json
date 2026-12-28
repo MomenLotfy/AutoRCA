@@ -21,7 +21,7 @@
     "type": { "type": "string" },
     "source": {
       "type": "string",
-      "enum": ["traceback", "git_diff", "ci_log", "docker_output", "test_output", "docker_events", "kernel_log", "k8s_pod"]
+      "enum": ["traceback", "git_diff", "ci_log", "docker_output", "test_output", "docker_events", "kernel_log", "k8s_pod", "k8s_events"]
     },
     "classification_method": {
       "type": "string",

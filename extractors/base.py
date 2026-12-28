@@ -20,6 +20,10 @@ VALID_OBSERVATION_KINDS: Tuple[str, ...] = (
     "kernel_memcg_oom",
     "k8s_termination",
     "k8s_waiting",
+    "k8s_bad_command",
+    "k8s_unschedulable",
+    "k8s_liveness_kill",
+    "fatal_exception",
 )
 
 

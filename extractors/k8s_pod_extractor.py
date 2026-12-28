@@ -13,12 +13,14 @@ from extractors.registry import ExtractorMetadata, registry
 _MISSING = re.compile(
     r'^(?:(?P<kind>configmap|secret) "[^"]+" not found'
     r"|couldn't find key \S+ in (?P<keyed>ConfigMap|Secret) \S+)$")
+_EXEC = re.compile(r'exec: "[^"]+": (?:stat \S+: )?'
+                   r"(?:no such file or directory|executable file not found in \$PATH|permission denied)")
 _PULL_REASONS = ("ImagePullBackOff", "ErrImagePull")
 
 
 @registry.register(ExtractorMetadata(
     extractor_id="k8s_pod_extractor", version="1.0.0", source="k8s_pod",
-    produces_kinds=("k8s_termination", "k8s_waiting"),
+    produces_kinds=("k8s_termination", "k8s_waiting", "k8s_bad_command", "k8s_unschedulable"),
     description="Abnormal terminations and blocked container starts."))
 class K8sPodExtractor(BaseExtractor):
     EXTRACTOR_ID = "k8s_pod_extractor"
@@ -37,10 +39,29 @@ class K8sPodExtractor(BaseExtractor):
         meta, spec, status = pod["metadata"], pod["spec"], pod.get("status", {})
         limited = {c["name"]: bool(c.get("resources", {}).get("limits", {}).get("memory"))
                    for c in spec.get("containers", []) + spec.get("initContainers", [])}
+        namespace = meta.get("namespace", "")
+        for condition in status.get("conditions", []):
+            if (condition.get("type"), condition.get("status"), condition.get("reason")) == (
+                    "PodScheduled", "False", "Unschedulable"):
+                yield self.build_observation(
+                    context=context, kind="k8s_unschedulable", location=Location(line=1),
+                    data={"namespace": namespace, "pod": meta["name"]},
+                    raw_reference=(f"pod={namespace}/{meta['name']} Unschedulable: "
+                                   f"{str(condition.get('message', ''))[:300]}"))
         for item in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
             ended = [s["terminated"] for s in (item.get("state", {}), item.get("lastState", {}))
                      if s.get("terminated", {}).get("exitCode", 0) != 0]
             waiting = item.get("state", {}).get("waiting", {})
+            for part in (waiting, item.get("state", {}).get("terminated", {}),
+                         item.get("lastState", {}).get("terminated", {})):
+                found = _EXEC.search(str(part.get("message", "")))
+                if found and part.get("reason") in ("StartError", "RunContainerError", "ContainerCannotRun"):
+                    yield self.build_observation(
+                        context=context, kind="k8s_bad_command", location=Location(line=1),
+                        data={"namespace": namespace, "pod": meta["name"], "container": item["name"]},
+                        raw_reference=(f"pod={namespace}/{meta['name']} container={item['name']} "
+                                       f"{found.group(0)[:300]}"))
+                    break
             blocked = self._blocked(context, meta, item["name"], waiting)
             if blocked:
                 yield blocked

@@ -59,3 +59,12 @@ def correlate_env_crash(observations, traceback_text):
                 **item.data, "lookup_kind": "env_lookup",
                 "lookup_evidence": "pod_crash_env_lookup", "context_kind": "production"})
     return result
+
+
+def correlate_fatal_exception(observations):
+    """An exception ends the process only if the pod shows it: one exit 1, reason Error."""
+    ended = [o for o in observations if o.kind == "k8s_termination"]
+    if len(ended) != 1 or (ended[0].data["exit_code"], ended[0].data["reason"]) != ("1", "Error"):
+        return list(observations)
+    return [replace(o, data={**o.data, "crash_proven": "true"}) if o.kind == "fatal_exception" else o
+            for o in observations]

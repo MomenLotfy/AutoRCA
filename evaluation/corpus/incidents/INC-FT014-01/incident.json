@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT014-01",
+  "description": "Recorded kind pod: bad-command.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT014",
+    "root_cause_label": "bad_command",
+    "key_evidence": [
+      {
+        "source": "k8s_pod",
+        "kind": "k8s_bad_command"
+      }
+    ]
+  },
+  "rationale": "Recorded kind pod: bad-command.",
+  "tags": [
+    "supported",
+    "ft014",
+    "real-recording"
+  ]
+}

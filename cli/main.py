@@ -132,6 +132,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--docker-events", default=None, help="Output of: docker events --format '{{json .}}'.")
     analyze.add_argument("--kernel-log", default=None, help="Output of: journalctl -k -o short-unix.")
     analyze.add_argument("--k8s-pod", default=None, help="Output of: kubectl get pod NAME -o json.")
+    analyze.add_argument("--k8s-events", default=None, help="Output of: kubectl get events -o json.")
     analyze.add_argument("--ci-log", default=None, help="Path to a real CI log file.")
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
@@ -217,6 +218,8 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector, polic
         sources["kernel_log"] = _read_source(policy, args.kernel_log)
     if args.k8s_pod:
         sources["k8s_pod"] = _read_source(policy, args.k8s_pod)
+    if args.k8s_events:
+        sources["k8s_events"] = _read_source(policy, args.k8s_events)
     if args.ci_log:
         sources["ci_log"] = _read_source(policy, args.ci_log)
 

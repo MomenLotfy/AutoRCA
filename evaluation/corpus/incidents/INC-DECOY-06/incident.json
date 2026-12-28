@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-06",
+  "description": "Recorded KeyError from an ordinary dict.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "traceback": "previous.log"
+  },
+  "expected": {
+    "outcome": "abstain"
+  },
+  "rationale": "Recorded KeyError from an ordinary dict.",
+  "tags": [
+    "decoy",
+    "real-recording"
+  ]
+}

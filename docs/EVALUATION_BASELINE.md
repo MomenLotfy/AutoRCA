@@ -304,3 +304,9 @@ KeyError: 'PORT'
 - Added INC-FT001-09, recorded on a kind lab cluster. Earlier incidents are unchanged.
 - Old sha256: `e0a67b520a52b2649497aa4a6c052ae50fa178ea71756b194c199f194158738a`, archived in `docs/baseline-archive/evaluation-baseline-before-env-crash.json`.
 - New sha256: `485bf5fa1fc3402bc98fe0558d4fc5619a5ca297e847e9e756cf528d9b320f9c`.
+
+## Baseline transition: five Kubernetes causes (rules-config-v7)
+
+- Added five diagnose and two decoy incidents recorded on kind. Earlier incidents are unchanged.
+- Old sha256: `485bf5fa1fc3402bc98fe0558d4fc5619a5ca297e847e9e756cf528d9b320f9c`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-five.json`.
+- New sha256: `a0e91f1236977c10bb80996380e2124033d5aa608ed6613f97c85edad11b93cb`.

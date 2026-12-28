@@ -194,7 +194,12 @@ autorca/
 | FT011 | Container Memory Limit OOM | docker events + kernel log، أو `--k8s-pod` |
 | FT012 | Image Pull Failure | `--k8s-pod` |
 | FT013 | Missing ConfigMap or Secret | `--k8s-pod` |
-| FT004-FT010 | معرَّفة في Taxonomy فقط | - |
+| FT007 | failing_liveness_probe | Kubernetes |
+| FT009 | dependency_unreachable | Kubernetes |
+| FT010 | permission_denied | Kubernetes |
+| FT014 | bad_command | Kubernetes |
+| FT015 | unschedulable_pod | Kubernetes |
+| FT004-FT006, FT008 | معرَّفة في Taxonomy فقط | - |
 
 ### تشخيص OOM
 

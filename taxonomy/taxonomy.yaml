@@ -115,7 +115,7 @@ failure_types:
     category: runtime
     label: "Health Check Failure"
     description: "فشل نقطة فحص الصحة (Health Check) بعد النشر"
-    status: planned
+    status: implemented
     default_severity: critical
     tags: [runtime, deployment, monitoring]
     examples:
@@ -137,7 +137,7 @@ failure_types:
     category: database
     label: "Database Connection Failure"
     description: "فشل الاتصال بقاعدة البيانات وقت التشغيل"
-    status: planned
+    status: implemented
     default_severity: critical
     tags: [runtime, database]
     examples:
@@ -148,7 +148,7 @@ failure_types:
     category: security
     label: "Permission Error"
     description: "فشل عملية بسبب نقص صلاحيات الوصول لملف أو مورد"
-    status: planned
+    status: implemented
     default_severity: medium
     tags: [runtime, security]
     examples:
@@ -186,3 +186,25 @@ failure_types:
     tags: [runtime, kubernetes]
     examples:
       - "missing_config_object"
+
+  - id: FT014
+    type: bad_command
+    category: runtime
+    label: "bad_command"
+    description: "The container cannot start because its command cannot be executed."
+    status: implemented
+    default_severity: high
+    tags: [runtime, kubernetes]
+    examples:
+      - "bad_command"
+
+  - id: FT015
+    type: unschedulable_pod
+    category: runtime
+    label: "unschedulable_pod"
+    description: "No node can run the pod."
+    status: implemented
+    default_severity: high
+    tags: [runtime, kubernetes]
+    examples:
+      - "unschedulable_pod"

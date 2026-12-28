@@ -1,0 +1,304 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "v1",
+            "count": 1,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:12Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "512",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:20:12Z",
+            "message": "Successfully assigned default/liveness to autorca-lab-control-plane",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:12Z",
+                "name": "liveness.18f58e3b80c1c35b",
+                "namespace": "default",
+                "resourceVersion": "514",
+                "uid": "7b496553-d9d0-4857-a748-7e78c29de3af"
+            },
+            "reason": "Scheduled",
+            "reportingComponent": "default-scheduler",
+            "reportingInstance": "",
+            "source": {
+                "component": "default-scheduler"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 1,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:13Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:20:13Z",
+            "message": "Pulling image \"python:3.12-alpine\"",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:13Z",
+                "name": "liveness.18f58e3bb2460883",
+                "namespace": "default",
+                "resourceVersion": "516",
+                "uid": "9dc41136-7110-4102-8742-7fae6acc3001"
+            },
+            "reason": "Pulling",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 1,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:29Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:20:29Z",
+            "message": "Successfully pulled image \"python:3.12-alpine\" in 15.974s (15.974s including waiting). Image size: 18106175 bytes.",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:29Z",
+                "name": "liveness.18f58e3f6a6f60f3",
+                "namespace": "default",
+                "resourceVersion": "538",
+                "uid": "eb07e16c-c6b2-4556-ae16-3949951fb7e1"
+            },
+            "reason": "Pulled",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 5,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:29Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:05Z",
+            "message": "Created container: app",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:29Z",
+                "name": "liveness.18f58e3f71d3a08c",
+                "namespace": "default",
+                "resourceVersion": "613",
+                "uid": "ebb1129c-6b53-4b36-813b-47e1b25a1894"
+            },
+            "reason": "Created",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 5,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:29Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:05Z",
+            "message": "Started container app",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:29Z",
+                "name": "liveness.18f58e3f844bdf60",
+                "namespace": "default",
+                "resourceVersion": "614",
+                "uid": "dc06ad14-cb35-464f-8d12-067898346b93"
+            },
+            "reason": "Started",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 5,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:33Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:07Z",
+            "message": "Liveness probe failed: ",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:33Z",
+                "name": "liveness.18f58e40613ca350",
+                "namespace": "default",
+                "resourceVersion": "619",
+                "uid": "eb247aa4-63ac-4e7f-b39f-74ff85c64b2e"
+            },
+            "reason": "Unhealthy",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Warning"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 5,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:33Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:08Z",
+            "message": "Container app failed liveness probe, will be restarted",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:33Z",
+                "name": "liveness.18f58e406181cf64",
+                "namespace": "default",
+                "resourceVersion": "620",
+                "uid": "2cc8a254-db06-4e2f-8c4e-de5dd4ad2063"
+            },
+            "reason": "Killing",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 4,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:36Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:04Z",
+            "message": "Container image \"python:3.12-alpine\" already present on machine",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:36Z",
+                "name": "liveness.18f58e4101053037",
+                "namespace": "default",
+                "resourceVersion": "611",
+                "uid": "49300711-03b4-4d64-b828-766f0c613918"
+            },
+            "reason": "Pulled",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Normal"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 7,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-28T23:20:45Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{app}",
+                "kind": "Pod",
+                "name": "liveness",
+                "namespace": "default",
+                "resourceVersion": "513",
+                "uid": "9c62538c-b89f-4912-bec9-bf445e993211"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-28T23:21:47Z",
+            "message": "Back-off restarting failed container app in pod liveness_default(9c62538c-b89f-4912-bec9-bf445e993211)",
+            "metadata": {
+                "creationTimestamp": "2026-12-28T23:20:45Z",
+                "name": "liveness.18f58e43176dc17d",
+                "namespace": "default",
+                "resourceVersion": "678",
+                "uid": "e60b2a32-616c-4498-b351-6e5fcbe44d76"
+            },
+            "reason": "BackOff",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "autorca-lab-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "autorca-lab-control-plane"
+            },
+            "type": "Warning"
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

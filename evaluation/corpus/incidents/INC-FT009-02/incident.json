@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT009-02",
+  "description": "Recorded kind pod: db-down.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "traceback": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT009",
+    "root_cause_label": "dependency_unreachable",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "fatal_exception"
+      }
+    ]
+  },
+  "rationale": "Recorded kind pod: db-down.",
+  "tags": [
+    "supported",
+    "ft009",
+    "real-recording"
+  ]
+}
