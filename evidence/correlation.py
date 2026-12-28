@@ -1,6 +1,7 @@
 """Explicit cross-source correlation: same container ID and a bounded time gap."""
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 # The kernel kill must precede the container's exit by at most this long.
@@ -24,4 +25,37 @@ def correlate_container_oom(observations):
                 result[index] = replace(exit_, data={**exit_.data, "memcg_oom_proven": "true"})
                 result[k] = replace(oom, data={**oom.data, "matched_exit": "true"})
                 break
+    return result
+
+
+# CPython 3.11+ freezes os, so its frames carry no source line. The only
+# __getitem__ in os is the environment mapping's.
+_FROZEN_ENV_FRAME = re.compile(r'File "<frozen os>", line \d+, in __getitem__\s*$')
+
+
+def correlate_env_crash(observations, traceback_text):
+    """Prove a missing env var from a pod crash (ADR 0017). All must hold:
+
+    the pod has exactly one abnormal termination, exit 1 with reason Error; the
+    KeyError is the last line of the log (uncaught); and the lookup is os.environ.
+    """
+    result = list(observations)
+    ended = [o for o in result if o.kind == "k8s_termination"]
+    lines = (traceback_text or "").rstrip().splitlines()
+    if (len(ended) != 1 or len(lines) < 2 or ended[0].data["exit_code"] != "1"
+            or ended[0].data["reason"] != "Error"):
+        return result
+    frozen = bool(_FROZEN_ENV_FRAME.search(lines[-2]))
+    for index, item in enumerate(result):
+        if item.kind != "key_error" or item.source != "traceback":
+            continue
+        if lines[-1].strip() != str(item.raw_reference).strip():
+            continue
+        if item.data["context_kind"] != "unknown":
+            continue
+        if item.data["lookup_kind"] == "env_lookup" or (
+                frozen and item.data["lookup_evidence"] == "no_source_line"):
+            result[index] = replace(item, data={
+                **item.data, "lookup_kind": "env_lookup",
+                "lookup_evidence": "pod_crash_env_lookup", "context_kind": "production"})
     return result

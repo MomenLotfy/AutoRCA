@@ -24,7 +24,7 @@ import logging
 from engine.deadline import Cancelled, Deadline, DeadlineExceeded
 from engine.rule_engine import Hypothesis, RuleEngine
 from engine.scoring_engine import ScoringEngine
-from evidence.correlation import correlate_container_oom
+from evidence.correlation import correlate_container_oom, correlate_env_crash
 from evidence.evidence_builder import EvidenceBuilder, EvidenceIdGenerator
 from extractors.base import ExtractionContext, ObservationIdGenerator, Observation
 from extractors.registry import VALID_SOURCES, registry
@@ -195,6 +195,7 @@ class AnalysisPipeline:
             if deadline is not None:
                 deadline.check("evidence")
             observations = correlate_container_oom(observations)
+            observations = correlate_env_crash(observations, pipeline_input.sources.get("traceback"))
             evidence_list = self._evidence_builder.build_evidence(
                 analysis_id=pipeline_input.analysis_id,
                 observations=observations,

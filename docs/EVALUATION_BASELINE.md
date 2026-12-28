@@ -298,3 +298,9 @@ KeyError: 'PORT'
 - Earlier incidents are unchanged.
 - Old sha256: `1dad88f594370de62701ec4611cdb15146b9486c9899822b015a3110be4730eb`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-causes.json`.
 - New sha256: `e0a67b520a52b2649497aa4a6c052ae50fa178ea71756b194c199f194158738a`.
+
+## Baseline transition: pod crash env proof (ADR 0017)
+
+- Added INC-FT001-09, recorded on a kind lab cluster. Earlier incidents are unchanged.
+- Old sha256: `e0a67b520a52b2649497aa4a6c052ae50fa178ea71756b194c199f194158738a`, archived in `docs/baseline-archive/evaluation-baseline-before-env-crash.json`.
+- New sha256: `485bf5fa1fc3402bc98fe0558d4fc5619a5ca297e847e9e756cf528d9b320f9c`.

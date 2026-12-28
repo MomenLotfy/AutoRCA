@@ -1,8 +1,8 @@
 {
   "corpus": {
     "expected_abstain": 18,
-    "expected_diagnose": 23,
-    "incidents": 41
+    "expected_diagnose": 24,
+    "incidents": 42
   },
   "corpus_schema_version": 1,
   "engine": {
@@ -591,6 +591,63 @@
         "chained_exception"
       ],
       "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": "FT001",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_environment_variable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT001-09",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR001",
+          "data": {
+            "context_kind": "production",
+            "key": "DATABASE_URL",
+            "lookup_evidence": "pod_crash_env_lookup",
+            "lookup_kind": "env_lookup"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT001",
+          "raw_reference": "KeyError: 'DATABASE_URL'",
+          "source": "traceback"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft001",
+        "real-recording"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR001",
+            "data": {
+              "context_kind": "production",
+              "key": "DATABASE_URL",
+              "lookup_evidence": "pod_crash_env_lookup",
+              "lookup_kind": "env_lookup"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT001",
+            "raw_reference": "KeyError: 'DATABASE_URL'",
+            "source": "traceback"
+          }
+        ],
+        "failure_type_id": "FT001",
+        "score": 0.55,
+        "status": "selected"
+      }
     },
     {
       "actual_failure_type_id": "FT002",
@@ -1661,7 +1718,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.5854,
+    "abstention_rate": 0.5714,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -1713,9 +1770,9 @@
       },
       "ft001": {
         "correct_abstention": 0,
-        "correct_diagnosis": 3,
+        "correct_diagnosis": 4,
         "false_diagnosis": 0,
-        "incidents": 8,
+        "incidents": 9,
         "incorrect_abstention": 5,
         "wrong_type": 0
       },
@@ -1881,9 +1938,9 @@
       },
       "real-recording": {
         "correct_abstention": 3,
-        "correct_diagnosis": 5,
+        "correct_diagnosis": 6,
         "false_diagnosis": 0,
-        "incidents": 8,
+        "incidents": 9,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -1897,9 +1954,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 17,
+        "correct_diagnosis": 18,
         "false_diagnosis": 0,
-        "incidents": 23,
+        "incidents": 24,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -1938,7 +1995,7 @@
     },
     "classification_counts": {
       "correct_abstention": 18,
-      "correct_diagnosis": 17,
+      "correct_diagnosis": 18,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -1946,8 +2003,8 @@
     "confidence_calibration": {
       "0.55": {
         "accuracy": 1.0,
-        "correct": 6,
-        "diagnoses": 6,
+        "correct": 7,
+        "diagnoses": 7,
         "incorrect": 0
       },
       "0.60": {
@@ -1980,7 +2037,7 @@
         "NOT_DIAGNOSED": 18
       },
       "FT001": {
-        "FT001": 3,
+        "FT001": 4,
         "FT002": 0,
         "FT003": 0,
         "FT011": 0,
@@ -2035,23 +2092,23 @@
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.2609,
+    "decision_error_rate": 0.25,
     "expected_abstain": 18,
-    "expected_diagnose": 23,
+    "expected_diagnose": 24,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.2609,
-    "macro_f1_supported": 0.9091,
+    "incorrect_abstention_rate": 0.25,
+    "macro_f1_supported": 0.9207,
     "per_type": {
       "FT001": {
-        "f1": 0.5455,
+        "f1": 0.6153,
         "failure_type_id": "FT001",
         "false_negatives": 5,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 3,
-        "recall": 0.375,
-        "support": 8,
-        "true_positives": 3
+        "predicted": 4,
+        "recall": 0.4444,
+        "support": 9,
+        "true_positives": 4
       },
       "FT002": {
         "f1": 0.9091,
@@ -2109,7 +2166,7 @@
         "true_positives": 1
       }
     },
-    "total_incidents": 41
+    "total_incidents": 42
   },
   "schema_version": 1
 }
