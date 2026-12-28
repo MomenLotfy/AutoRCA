@@ -36,6 +36,7 @@ ALLOWED_PREFIXES = {
     "tests/": "الاختبارات (مسموح في المواصفات)",
 }
 ALLOWED_FILES = {
+    "integrations/run_ci.py": "writes the report and CI outputs only; reads no input",
     "llm/openai_client.py": "عميل الموديل (مسموح في المواصفات)",
     "collectors/git_collector.py": "subprocess لتشغيل git (5D)",
     "web_app.py": "os.open على ملف التوكن فقط (5B)",

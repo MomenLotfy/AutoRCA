@@ -1,0 +1,64 @@
+name: AutoRCA
+description: Deterministic root cause analysis of an incident
+
+inputs:
+  traceback:
+    description: Traceback or log file
+    default: ""
+  docker-log:
+    description: Docker output file
+    default: ""
+  docker-events:
+    description: docker events JSON lines
+    default: ""
+  kernel-log:
+    description: journalctl -k -o short-unix file
+    default: ""
+  k8s-pod:
+    description: kubectl get pod -o json file
+    default: ""
+  ci-log:
+    description: CI log file
+    default: ""
+  environment:
+    description: local, staging or production
+    default: "production"
+  diff:
+    description: Include the last commit diff (needs fetch-depth 2)
+    default: "true"
+  fail-on-abstain:
+    description: Fail the step when AutoRCA abstains
+    default: "false"
+
+outputs:
+  status:
+    value: ${{ steps.rca.outputs.status }}
+  reason:
+    value: ${{ steps.rca.outputs.reason }}
+  root-cause:
+    value: ${{ steps.rca.outputs.root-cause }}
+  report:
+    value: ${{ steps.rca.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/autorca-venv"
+        "$RUNNER_TEMP/autorca-venv/bin/pip" install -q -r "$GITHUB_ACTION_PATH/requirements.txt"
+    - id: rca
+      shell: bash
+      env:
+        AUTORCA_REPO: ${{ github.workspace }}
+        AUTORCA_TRACEBACK: ${{ inputs.traceback }}
+        AUTORCA_DOCKER_LOG: ${{ inputs.docker-log }}
+        AUTORCA_DOCKER_EVENTS: ${{ inputs.docker-events }}
+        AUTORCA_KERNEL_LOG: ${{ inputs.kernel-log }}
+        AUTORCA_K8S_POD: ${{ inputs.k8s-pod }}
+        AUTORCA_CI_LOG: ${{ inputs.ci-log }}
+        AUTORCA_ENVIRONMENT: ${{ inputs.environment }}
+        AUTORCA_DIFF: ${{ inputs.diff }}
+        AUTORCA_FAIL_ON_ABSTAIN: ${{ inputs.fail-on-abstain }}
+        AUTORCA_REPORT: ${{ runner.temp }}/autorca-report.json
+      run: '"$RUNNER_TEMP/autorca-venv/bin/python" "$GITHUB_ACTION_PATH/integrations/run_ci.py"'

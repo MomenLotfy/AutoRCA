@@ -228,11 +228,25 @@ python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
 | alternates مرفوض | مستودع فيه `objects/info/alternates` يتوقف |
 | ويندوز مرفوض عند البدء | `exit 2` برسالة واحدة، بلا traceback |
 
+## التشغيل داخل CI/CD
+
+~~~yaml
+- uses: actions/checkout@v4
+  with: {fetch-depth: 2}
+- if: failure()
+  uses: MomenLotfy/AutoRCA@main   # ثبّته على commit SHA
+  with:
+    k8s-pod: pod.json
+~~~
+
+المخرجات: `status` و `reason` و `root-cause` و `report`. الامتناع لا يُفشل الـ job إلا مع `fail-on-abstain: "true"`.
+لـ GitLab و Jenkins راجع `integrations/`. ومن الـ CLI: `--format json` (خطأ الأمر = `64`).
+
 ## حالة المشروع والناقص
 
 - [ ] CI ثابت (اختبارا shutdown متذبذبان)
 - [x] Kubernetes: OOMKilled من `kubectl get pod -o json` (CrashLoopBackOff عرض، وسببه من الـ logs)
-- [ ] مخرج JSON بدون LLM وتكامل GitHub Actions
+- [x] مخرج JSON بدون LLM وتكامل GitHub Actions (وقوالب GitLab و Jenkins غير مجرّبة على runner)
 - [ ] تقرير كامل: provenance و severity والأدلة الناقصة والمناقضة والخطوات المقترحة
 - [ ] الويب: المصادر الجديدة ورفع الملفات وسجل التحقيقات
 - [ ] Correlation زمني عام (الموجود: OOM فقط)

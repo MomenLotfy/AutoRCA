@@ -47,6 +47,7 @@ from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
+from reporting.json_report import build_json_report
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -76,8 +77,18 @@ def _print_error(message: str) -> None:
     print(redact_text(message), file=sys.stderr)
 
 
+# 64 = bad command line, so a pipeline never confuses it with 2 = abstained.
+EXIT_USAGE = 64
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {redact_text(message)}\n")
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="autorca")
+    parser = _Parser(prog="autorca")
     parser.add_argument(
         "--version",
         action="version",
@@ -124,6 +135,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--ci-log", default=None, help="Path to a real CI log file.")
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
+    analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
     analyze.add_argument(
         "--llm",
         action="store_true",
@@ -345,6 +357,13 @@ def run_analyze(args: argparse.Namespace) -> int:
             confidence = None
             if result.selected:
                 confidence = pipeline.compute_confidence(result.selected.score)
+
+            if args.format == "json":
+                document = build_json_report(
+                    result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints
+                )
+                print(json.dumps(document, ensure_ascii=False, indent=2))
+                return result.decision.exit_code
 
             renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
             report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)

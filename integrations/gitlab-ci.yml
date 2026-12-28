@@ -1,0 +1,16 @@
+# Copy into .gitlab-ci.yml. Pin AUTORCA_REF to a commit SHA.
+autorca:
+  stage: .post
+  image: python:3.12
+  when: on_failure
+  variables:
+    AUTORCA_REF: main
+    AUTORCA_K8S_POD: pod.json   # set the AUTORCA_* file variables you have
+  script:
+    - git clone -q https://github.com/MomenLotfy/AutoRCA.git /tmp/autorca
+    - git -C /tmp/autorca checkout -q "$AUTORCA_REF"
+    - pip install -q -r /tmp/autorca/requirements.txt
+    - python /tmp/autorca/integrations/run_ci.py
+  artifacts:
+    when: always
+    paths: [autorca-report.json]

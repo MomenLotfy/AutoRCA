@@ -1,0 +1,24 @@
+// Copy the post block into your pipeline. Pin AUTORCA_REF to a commit SHA.
+pipeline {
+  agent any
+  environment {
+    AUTORCA_REF = 'main'
+    AUTORCA_K8S_POD = 'pod.json'  // set the AUTORCA_* file variables you have
+  }
+  stages {
+    stage('Build') { steps { echo 'your stages here' } }
+  }
+  post {
+    failure {
+      sh '''
+        rm -rf .autorca .autorca-venv
+        git clone -q https://github.com/MomenLotfy/AutoRCA.git .autorca
+        git -C .autorca checkout -q "$AUTORCA_REF"
+        python3 -m venv .autorca-venv
+        .autorca-venv/bin/pip install -q -r .autorca/requirements.txt
+        .autorca-venv/bin/python .autorca/integrations/run_ci.py
+      '''
+      archiveArtifacts artifacts: 'autorca-report.json', allowEmptyArchive: true
+    }
+  }
+}
