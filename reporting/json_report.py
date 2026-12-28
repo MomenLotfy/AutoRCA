@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from redaction import redact_text
+from reporting.missing_evidence import missing_evidence
 
 SCHEMA_VERSION = 1
 
@@ -26,10 +27,12 @@ def build_json_report(result, confidence, taxonomy, fix_hints) -> dict:
         "evidence": [
             {"id": e["id"], "source": e["source"], "type": e["type"],
              "rule_id": e["classification_rule_id"],
-             "line": lines.get(e["observation_id"]),
+             "line": (lines.get(e["observation_id"])
+                      if e["source"] in ("docker_events", "kernel_log") else None),
              "relation": links.get(e["id"]),
              "summary": redact_text(str(e.get("raw_reference") or ""))}
             for e in result.evidence_list
         ],
+        "missing_evidence": missing_evidence(result),
         "extraction": [dict(item) for item in result.extraction],
     }

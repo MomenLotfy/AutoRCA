@@ -366,7 +366,12 @@ def run_analyze(args: argparse.Namespace) -> int:
                 return result.decision.exit_code
 
             renderer = IncidentReportRenderer(fix_hints=pipeline._rules_config.fix_hints)
-            report = renderer.render(result, commit_sha=commit_sha, confidence=confidence)
+            severity = None
+            if result.selected:
+                severity = pipeline._taxonomy_index[result.selected.failure_type_id]["default_severity"]
+            report = renderer.render(
+                result, commit_sha=commit_sha, confidence=confidence, severity=severity
+            )
 
             print(report)
             return result.decision.exit_code

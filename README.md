@@ -228,6 +228,15 @@ python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
 | alternates مرفوض | مستودع فيه `objects/info/alternates` يتوقف |
 | ويندوز مرفوض عند البدء | `exit 2` برسالة واحدة، بلا traceback |
 
+## تحليل pod بأمر واحد
+
+~~~bash
+python -m collectors.k8s_collect <pod> -n <namespace> [--context C] [--repo /path/to/app]
+~~~
+
+يستخدم `kubectl get` و `kubectl logs` فقط، ويحذف env و command و annotations قبل الحفظ.
+`bash lab/k8s_lab.sh` يصنع أعطالًا حقيقية على cluster تجريبي (kind) ويقيس نتيجة الأداة.
+
 ## التشغيل داخل CI/CD
 
 ~~~yaml

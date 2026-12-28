@@ -1,0 +1,107 @@
+"""Collect one pod's evidence with the user's kubectl (get and logs only) and analyze it.
+
+    python -m collectors.k8s_collect <pod> -n <namespace> [--context C] [--repo APP]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from cli.main import main as autorca
+from redaction import redact_text
+
+ROOT = Path(__file__).resolve().parents[1]
+_NAME = re.compile(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
+
+
+def _name(value: str) -> str:
+    if not _NAME.fullmatch(value):
+        raise argparse.ArgumentTypeError("not a valid Kubernetes name")
+    return value
+
+
+def _kubectl(context, *args):
+    command = ["kubectl"] + ([f"--context={context}"] if context else []) + list(args)
+    return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=30)
+
+
+def sanitize(pod: dict) -> dict:
+    """Drop the places secrets usually live before anything is written to disk."""
+    for key in ("annotations", "managedFields"):
+        pod.get("metadata", {}).pop(key, None)
+    for group in ("containers", "initContainers", "ephemeralContainers"):
+        for container in pod.get("spec", {}).get(group, []):
+            for key in ("env", "envFrom", "command", "args"):
+                container.pop(key, None)
+    return pod
+
+
+def failing_containers(pod: dict) -> list:
+    status = pod.get("status", {})
+    return [c["name"] for c in status.get("initContainerStatuses", []) + status.get("containerStatuses", [])
+            if c.get("restartCount", 0) or c.get("state", {}).get("terminated", {}).get("exitCode", 0)]
+
+
+def collect(pod_name, namespace, context, out: Path) -> list:
+    """Write the evidence files and return the matching analyze flags."""
+    got = _kubectl(context, "get", "pod", pod_name, f"--namespace={namespace}", "-o", "json")
+    if got.returncode != 0:
+        raise RuntimeError(redact_text(got.stderr.strip()) or "kubectl get pod failed")
+    pod = sanitize(json.loads(got.stdout))
+    (out / "pod.json").write_text(json.dumps(pod, indent=2), encoding="utf-8")
+    flags = [f"--k8s-pod={out / 'pod.json'}"]
+
+    logs = []
+    for container in failing_containers(pod):
+        base = ("logs", pod_name, f"--namespace={namespace}", f"--container={container}", "--tail=500")
+        done = _kubectl(context, *base, "--previous")
+        if done.returncode != 0:
+            done = _kubectl(context, *base)
+        if done.returncode == 0:
+            logs.append(done.stdout)
+    text = redact_text("\n".join(logs))
+    if text.strip():
+        (out / "previous.log").write_text(text, encoding="utf-8")
+        # One log, one source: feeding it twice would count the same fact twice.
+        # Port conflicts are read from container output, even when Python prints a traceback.
+        python_error = ("Traceback (most recent call last)" in text
+                        and "Address already in use" not in text)
+        flag = "--traceback" if python_error else "--docker-log"
+        flags.append(f"{flag}={out / 'previous.log'}")
+    return flags
+
+
+def run(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="autorca-k8s")
+    parser.add_argument("pod", type=_name)
+    parser.add_argument("-n", "--namespace", default="default", type=_name)
+    parser.add_argument("--context", default=None)
+    parser.add_argument("--repo", default=None, help="Application repository: enables the code diff.")
+    parser.add_argument("--environment", default="production", choices=["local", "staging", "production"])
+    parser.add_argument("--format", default="text", choices=["text", "json"])
+    parser.add_argument("--out", default=None, help="Keep the evidence files in this directory.")
+    args = parser.parse_args(argv)
+
+    out = Path(args.out or tempfile.mkdtemp(prefix="autorca-")).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        flags = collect(args.pod, args.namespace, args.context, out)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"[error] collection failed: {redact_text(str(error))}", file=sys.stderr)
+        return 1
+    repo = Path(args.repo).resolve() if args.repo else ROOT
+    command = ["analyze", f"--repo={repo}", f"--allow-root={repo}", f"--allow-root={out}",
+               f"--environment={args.environment}", f"--format={args.format}", *flags]
+    if not args.repo:
+        command.append("--no-diff")
+    print(f"[info] evidence saved in {out}", file=sys.stderr)
+    return autorca(command)
+
+
+if __name__ == "__main__":
+    sys.exit(run())
