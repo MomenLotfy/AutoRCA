@@ -19,6 +19,7 @@ VALID_OBSERVATION_KINDS: Tuple[str, ...] = (
     "container_exit",
     "kernel_memcg_oom",
     "k8s_termination",
+    "k8s_waiting",
 )
 
 

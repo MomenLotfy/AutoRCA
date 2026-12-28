@@ -56,5 +56,5 @@ score missing-env missing_environment_variable
 score port-busy port_conflict
 score exit137 abstain
 score bad-image image_pull_failure
-score missing-config missing_configmap
+score missing-config missing_config_object
 score healthy abstain

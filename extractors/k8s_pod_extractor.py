@@ -5,14 +5,21 @@ Reads a saved file only: no kubeconfig, no cluster access, no env values.
 from __future__ import annotations
 
 import json
+import re
 
 from extractors.base import BaseExtractor, Location
 from extractors.registry import ExtractorMetadata, registry
 
+_MISSING = re.compile(
+    r'^(?:(?P<kind>configmap|secret) "[^"]+" not found'
+    r"|couldn't find key \S+ in (?P<keyed>ConfigMap|Secret) \S+)$")
+_PULL_REASONS = ("ImagePullBackOff", "ErrImagePull")
+
 
 @registry.register(ExtractorMetadata(
     extractor_id="k8s_pod_extractor", version="1.0.0", source="k8s_pod",
-    produces_kinds=("k8s_termination",), description="Abnormal container terminations."))
+    produces_kinds=("k8s_termination", "k8s_waiting"),
+    description="Abnormal terminations and blocked container starts."))
 class K8sPodExtractor(BaseExtractor):
     EXTRACTOR_ID = "k8s_pod_extractor"
 
@@ -33,6 +40,10 @@ class K8sPodExtractor(BaseExtractor):
         for item in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
             ended = [s["terminated"] for s in (item.get("state", {}), item.get("lastState", {}))
                      if s.get("terminated", {}).get("exitCode", 0) != 0]
+            waiting = item.get("state", {}).get("waiting", {})
+            blocked = self._blocked(context, meta, item["name"], waiting)
+            if blocked:
+                yield blocked
             if not ended:
                 continue
             # One fact per container; an OOM kill outranks a later plain error.
@@ -48,3 +59,18 @@ class K8sPodExtractor(BaseExtractor):
                       "waiting_reason": item.get("state", {}).get("waiting", {}).get("reason", "")},
                 raw_reference=(f"pod={namespace}/{meta['name']} container={name} "
                                f"reason={reason} exitCode={code}"))
+
+    def _blocked(self, context, meta, container, waiting):
+        reason, message = waiting.get("reason", ""), str(waiting.get("message", ""))
+        missing = _MISSING.match(message) if reason == "CreateContainerConfigError" else None
+        if reason not in _PULL_REASONS and not missing:
+            return None
+        found = (missing["kind"] or missing["keyed"]).lower() if missing else ""
+        namespace = meta.get("namespace", "")
+        return self.build_observation(
+            context=context, kind="k8s_waiting", location=Location(line=1),
+            data={"namespace": namespace, "pod": meta["name"], "container": container,
+                  "cause": "image_pull" if reason in _PULL_REASONS else "missing_config",
+                  "missing": found},
+            raw_reference=(f"pod={namespace}/{meta['name']} container={container} "
+                           f"{reason}: {message[:300]}"))

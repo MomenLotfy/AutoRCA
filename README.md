@@ -192,6 +192,8 @@ autorca/
 | FT002 | Missing Dependency | traceback, git diff |
 | FT003 | Port Conflict | docker log |
 | FT011 | Container Memory Limit OOM | docker events + kernel log، أو `--k8s-pod` |
+| FT012 | Image Pull Failure | `--k8s-pod` |
+| FT013 | Missing ConfigMap or Secret | `--k8s-pod` |
 | FT004-FT010 | معرَّفة في Taxonomy فقط | - |
 
 ### تشخيص OOM

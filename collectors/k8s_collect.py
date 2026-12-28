@@ -70,7 +70,7 @@ def collect(pod_name, namespace, context, out: Path) -> list:
         # One log, one source: feeding it twice would count the same fact twice.
         # Port conflicts are read from container output, even when Python prints a traceback.
         python_error = ("Traceback (most recent call last)" in text
-                        and "Address already in use" not in text)
+                        and "[Errno 98]" not in text)
         flag = "--traceback" if python_error else "--docker-log"
         flags.append(f"{flag}={out / 'previous.log'}")
     return flags

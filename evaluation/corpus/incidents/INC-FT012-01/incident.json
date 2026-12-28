@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT012-01",
+  "description": "Recorded kind pod with a tag that does not exist.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT012",
+    "root_cause_label": "image_pull_failure",
+    "key_evidence": [
+      {
+        "source": "k8s_pod",
+        "kind": "k8s_waiting"
+      }
+    ]
+  },
+  "rationale": "The waiting state names the pull failure.",
+  "tags": [
+    "supported",
+    "ft012",
+    "real-recording"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "INC-DECOY-05",
+  "description": "Recorded healthy running pod.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "abstain"
+  },
+  "rationale": "Nothing failed, so nothing may be diagnosed.",
+  "tags": [
+    "decoy",
+    "real-recording"
+  ]
+}

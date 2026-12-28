@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT013-01",
+  "description": "Recorded kind pod referencing a missing ConfigMap.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT013",
+    "root_cause_label": "missing_config_object",
+    "key_evidence": [
+      {
+        "source": "k8s_pod",
+        "kind": "k8s_waiting"
+      }
+    ]
+  },
+  "rationale": "The waiting state names the missing object.",
+  "tags": [
+    "supported",
+    "ft013",
+    "real-recording"
+  ]
+}
