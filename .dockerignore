@@ -1,0 +1,12 @@
+.git
+.github
+tests
+evaluation
+lab
+docs
+attached_assets
+projects-for-test
+docker.log
+**/__pycache__
+**/*.log
+**/.env*

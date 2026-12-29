@@ -56,3 +56,14 @@ jobs:
           OOM: ${{ steps.oom.outputs.status }}
           PLAIN: ${{ steps.plain137.outputs.status }}
         run: test "$OOM" = diagnosed && test "$PLAIN" = abstained
+
+  docker-image:
+    name: Docker image on a real recording
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t autorca .
+      - run: |
+          out=$(docker run --rm --network none -v "$PWD/evaluation/corpus/incidents/INC-FT015-01:/data:ro" autorca analyze --k8s-pod pod.json --format json)
+          echo "$out"
+          echo "$out" | grep -q '"label": "unschedulable_pod"'

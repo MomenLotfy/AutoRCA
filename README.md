@@ -235,6 +235,21 @@ python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
 | alternates مرفوض | مستودع فيه `objects/info/alternates` يتوقف |
 | ويندوز مرفوض عند البدء | `exit 2` برسالة واحدة، بلا traceback |
 
+## التثبيت
+
+~~~bash
+bash install.sh
+autorca k8s <pod> -n <namespace>
+autorca analyze --k8s-pod pod.json
+~~~
+
+أو بدون تثبيت Python (تحليل ملفات محفوظة فقط):
+
+~~~bash
+docker build -t autorca .
+docker run --rm --network none -v "$PWD:/data:ro" autorca analyze --k8s-pod pod.json
+~~~
+
 ## تحليل pod بأمر واحد
 
 ~~~bash
