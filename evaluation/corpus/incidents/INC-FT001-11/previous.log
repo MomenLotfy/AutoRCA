@@ -1,0 +1,2 @@
+Exception in thread "main" java.lang.IllegalStateException: Missing required environment variable: DATABASE_URL
+	at Main.main(Main.java:1)
