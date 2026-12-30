@@ -7,14 +7,19 @@
     "traceback": "traceback.txt"
   },
   "expected": {
-    "outcome": "abstain",
-    "failure_type": null,
-    "root_cause_label": null,
-    "key_evidence": []
+    "outcome": "diagnose",
+    "failure_type": "FT004",
+    "root_cause_label": "import_error",
+    "key_evidence": [
+      {
+        "source": "traceback",
+        "kind": "import_error"
+      }
+    ]
   },
-  "rationale": "النوع FT004 (import_error) موجود في الـtaxonomy بحالة planned، ومفيش له قاعدة تصنيف ولا extractor. المكتبة مثبتة والخطأ في الـAPI بتاعها، فهو مش FT002. المتوقع امتناع.",
+  "rationale": "FT004 implemented in Wave 7a (rules-config-v10): uncaught cannot-import-name ending the traceback, module resolved to a site-packages path. Not FT002: the module was found.",
   "tags": [
-    "unsupported",
+    "supported",
     "ft004"
   ]
 }
