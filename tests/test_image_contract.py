@@ -68,3 +68,20 @@ def test_ci_asserts_image_contents_and_web_mode():
     assert "web started without roots/token" in ci
     assert "Web mode smoke" in ci
     assert "packages: write" not in ci
+
+
+def test_publish_workflow_is_tag_only_and_least_privilege():
+    publish = (
+        REPO_ROOT / ".github" / "workflows" / "publish.yml"
+    ).read_text(encoding="utf-8")
+    assert 'tags: ["v*.*.*"]' in publish
+    assert "branches:" not in publish
+    assert "pull_request" not in publish
+    assert len(re.findall(r"(?m)^[ ]+packages: write$", publish)) == 1
+    assert "ghcr.io/momenlotfy/autorca" in publish
+    assert "secrets.GITHUB_TOKEN" in publish
+    assert "tag" in publish and "version.py" in publish
+    # Actions pinned by SHA, not floating tags.
+    for line in publish.splitlines():
+        if "uses:" in line:
+            assert re.search(r"@[0-9a-f]{40}\b", line), line

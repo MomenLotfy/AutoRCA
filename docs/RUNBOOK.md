@@ -33,7 +33,12 @@ kubectl and cluster credentials):
 
 ### Docker image (saved evidence only, no kubectl)
 
-The image is not published to a registry yet; build it locally:
+The image is published to GHCR on each release tag (vX.Y.Z) by
+.github/workflows/publish.yml; branch pushes never publish. Pull
+the release (available once that release tag is pushed), or build
+locally:
+
+    docker pull ghcr.io/momenlotfy/autorca:0.2.0
 
     docker build -t autorca .
     docker run --rm --network none -v "$PWD:/data:ro" autorca analyze --k8s-pod pod.json
@@ -171,8 +176,8 @@ run by digest:
     docker build -t autorca .
     docker image inspect autorca --format '{{index .RepoDigests 0}}'
 
-A registry-published image does not exist yet; when publishing lands,
-the production pin is the digest form
+The published image lands on GHCR only from a release tag; the
+production pin is the digest form
 ghcr.io/momenlotfy/autorca@sha256:<digest>, with the version tag as a
 convenience only. Rolling back is running the previous digest.
 

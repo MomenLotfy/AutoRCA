@@ -53,8 +53,10 @@ def test_runbook_version_matches_single_source():
 def test_no_stale_or_unearned_claims():
     assert "AUTORCA_LLM_PROVIDER" not in README
     assert "AUTORCA_LLM_PROVIDER" not in RUNBOOK
-    assert "not published" in RUNBOOK
-    assert "لم تُنشر بعد" in README
+    assert "not published" not in RUNBOOK
+    assert "لم تُنشر بعد" not in README
+    assert "published to GHCR on each release tag" in RUNBOOK
+    assert "نشر الصورة على GHCR" in README
     assert "غير مجرّبة على runner حقيقي" in README
 
 

@@ -33,8 +33,14 @@ release with a changelog entry saying so plainly.
        git tag -a vX.Y.Z -m "AutoRCA X.Y.Z"
        git push origin vX.Y.Z
 
-6. Create the GitHub release from the changelog section for that
-   version. Do not claim image publication, runner trials or
+6. Pushing the tag runs .github/workflows/publish.yml: it refuses
+   if the tag does not match version.py, runs the suite, gate and
+   image smoke, then pushes ghcr.io/momenlotfy/autorca:<version>
+   (latest only from a plain release tag) and verifies a pull by
+   digest. Check the workflow summary for the digest pin, and on
+   the first publish confirm the GHCR package visibility is
+   public. Create the GitHub release from the changelog section
+   for that version. Do not claim runner trials or
    independent-test results that have not happened.
 7. Verify from a clean checkout of the tag:
 
@@ -46,8 +52,9 @@ release with a changelog entry saying so plainly.
 
 - Not a PyPI publication: pyproject.toml is metadata, not yet an
   installable distribution.
-- Not a Docker image publication until the registry workflow lands;
-  the image contract (saved evidence only, no kubectl) is unchanged
-  by a version bump.
+- Image publication happens only from a release tag via
+  publish.yml; a version bump or branch push alone publishes
+  nothing. The image contract (saved evidence only, no kubectl)
+  is unchanged by a version bump.
 - Not a rules or baseline change: those keep their own versioning
   and approval gates.

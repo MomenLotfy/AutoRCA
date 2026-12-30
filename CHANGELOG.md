@@ -53,6 +53,8 @@ string in the source; it was never tagged or released.
 - Corpus at this release: 63 labeled incidents; correct diagnosis
   37, incorrect abstention 0.1395, false diagnosis zero. Confidence
   remains a rule weight, not a measured probability.
-- The Docker image is not yet published to a registry, and the
-  GitLab/Jenkins templates have not run on real runners. Both are
-  tracked as follow-ups, not claimed here.
+- The Docker image is published to GHCR
+  (ghcr.io/momenlotfy/autorca) only when a release tag is pushed;
+  the first publish is this release's tag. The GitLab/Jenkins
+  templates have not run on real runners; that is tracked as a
+  follow-up, not claimed here.
