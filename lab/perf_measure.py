@@ -390,7 +390,14 @@ def run_measurements(
     sections.append(
         measure_large_log(repeat, 64 * 1024 if smoke else LOG_CAP_BYTES)
     )
-    sections.append(measure_git_diff(repeat, repo))
+    if smoke:
+        sections.append({
+            "name": "git_diff_collect",
+            "skipped": True,
+            "notes": "skipped in --smoke (shallow CI checkout); full run measures it",
+        })
+    else:
+        sections.append(measure_git_diff(repeat, repo))
     sections.extend(measure_web(repeat))
     sections.extend(measure_history(repeat, cap=20 if smoke else 200))
     if smoke:

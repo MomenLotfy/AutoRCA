@@ -76,7 +76,12 @@ def test_smoke_run_asserts_diagnoses_and_hides_hostname(capsys, monkeypatch):
     ]
     gate = report["sections"][-1]
     assert gate["skipped"] is True
-    for section in report["sections"][:-1]:
+    git_section = report["sections"][3]
+    assert git_section["name"] == "git_diff_collect"
+    assert git_section["skipped"] is True
+    for section in report["sections"]:
+        if section.get("skipped"):
+            continue
         assert section["median_ms"] >= 0
         assert section["p95_ms"] >= section["median_ms"]
 
