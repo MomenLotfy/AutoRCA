@@ -38,6 +38,7 @@ import extractors.container_oom_extractor  # noqa: F401
 import extractors.k8s_pod_extractor  # noqa: F401
 import extractors.k8s_events_extractor  # noqa: F401
 import extractors.fatal_exception_extractor  # noqa: F401
+import extractors.language_fatal_extractor  # noqa: F401
 
 
 class PipelineConfigError(ValueError):

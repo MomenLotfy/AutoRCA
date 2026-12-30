@@ -63,7 +63,8 @@ class PortConflictDockerExtractor(BaseExtractor):
                     context=context,
                     kind="address_in_use_error",
                     location=Location(),
-                    data={"port": int(port)},
+                    data={"port": int(port), "language": "node",
+                          "pod_crash_required": "false"},
                     raw_reference=match.group(0).strip(),
                 )
             )
@@ -84,7 +85,8 @@ class PortConflictDockerExtractor(BaseExtractor):
                     context=context,
                     kind="address_in_use_error",
                     location=Location(),
-                    data=data or {"port": None},
+                    data={**(data or {"port": None}), "language": "python",
+                          "pod_crash_required": "false"},
                     raw_reference=match.group(0),
                 )
             )

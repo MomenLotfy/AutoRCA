@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT002-08",
+  "description": "Recorded kind pod: java-dep.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT002",
+    "root_cause_label": "missing_dependency",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "module_not_found_error"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (java-dep); the uncaught fatal error ends the log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft002",
+    "real-recording",
+    "java"
+  ]
+}

@@ -1,0 +1,5 @@
+panic: open /etc/autorca: permission denied
+
+goroutine 1 [running]:
+main.main()
+	/tmp/main.go:4 +0x45

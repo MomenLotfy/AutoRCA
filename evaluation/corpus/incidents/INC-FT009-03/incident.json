@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT009-03",
+  "description": "Recorded kind pod: node-refused.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT009",
+    "root_cause_label": "dependency_unreachable",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "fatal_exception"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (node-refused); the uncaught fatal error ends the log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft009",
+    "real-recording",
+    "node"
+  ]
+}

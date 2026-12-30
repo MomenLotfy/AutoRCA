@@ -62,9 +62,18 @@ def correlate_env_crash(observations, traceback_text):
 
 
 def correlate_fatal_exception(observations):
-    """An exception ends the process only if the pod shows it: one exit 1, reason Error."""
+    """A fatal log block ends the process only if the pod shows it.
+
+    Exactly one abnormal termination, reason Error, and the exit code the
+    runtime uses for an uncaught fatal error: 1 by default (Python, Node,
+    Java, Go log.Fatal), 2 for a Go panic, recorded on the observation as
+    ``fatal_exit_code`` by the extractor that produced it.
+    """
     ended = [o for o in observations if o.kind == "k8s_termination"]
-    if len(ended) != 1 or (ended[0].data["exit_code"], ended[0].data["reason"]) != ("1", "Error"):
+    if len(ended) != 1 or ended[0].data["reason"] != "Error":
         return list(observations)
-    return [replace(o, data={**o.data, "crash_proven": "true"}) if o.kind == "fatal_exception" else o
+    exit_code = ended[0].data["exit_code"]
+    return [replace(o, data={**o.data, "crash_proven": "true"})
+            if o.data.get("crash_proven") == "false"
+            and exit_code == str(o.data.get("fatal_exit_code", "1")) else o
             for o in observations]
