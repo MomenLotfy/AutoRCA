@@ -159,13 +159,14 @@ def test_cli_analyze_end_to_end_on_real_repo(real_git_repo, tmp_path, capsys):
 
     assert exit_code == 0
     assert "Missing environment variable" in captured.out
-    # Sprint 6: الـgit_diff مابقاش دليلًا مؤهلًا لـFT001، فالثقة 55% مش 90%.
-    assert "55%" in captured.out
+    # Sprint 6: الـgit_diff مابقاش دليلًا مؤهلًا لـFT001، فالثقة 0.55 مش 0.90.
+    # Wave 3: الثقة وزن قاعدة موسوم، مش نسبة مئوية.
+    assert "Confidence (rule weight, not a probability): 0.55" in captured.out
     # Sprint 6: الـdiff بقى observation غير مؤهلة كدليل لـFT001، فقسم الـdiff
     # في التقرير مش بيتولد في السيناريو ده (سلوك مقصود، ADR-0014).
     assert "Application traceback" in captured.out
     assert "Git diff" not in captured.out
-    assert "Deterministic placeholder" in captured.out
+    assert "Deterministic guidance" in captured.out
 
 
 def test_cli_analyze_fails_fast_with_no_sources(real_git_repo, capsys):

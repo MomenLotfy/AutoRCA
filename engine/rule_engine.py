@@ -143,6 +143,12 @@ class RuleEngine:
             return Decision(
                 status=status,
                 reason_code=reason,
+                sufficiency_detail={
+                    REASON_INCOMPLETE_ANALYSIS: "extraction_incomplete",
+                    REASON_NO_MATCHING_EVIDENCE: "no_matching_evidence",
+                    REASON_UNSUPPORTED_FAILURE_TYPE: "unsupported_failure_type",
+                    REASON_INSUFFICIENT_EVIDENCE: "min_supporting_evidence",
+                }.get(reason, ""),
                 candidates=(),
                 supporting_ids=tuple(str(e["id"]) for e in supporting),
                 contradicting_ids=tuple(str(e["id"]) for e in contradicting),
@@ -163,15 +169,18 @@ class RuleEngine:
         ]
 
         reason: Optional[str] = None
+        sufficiency_detail = ""
 
         independent_supporting = _independent_evidence(top_supporting)
         if len(independent_supporting) < int(policy["min_supporting_evidence"]):
             reason = REASON_INSUFFICIENT_EVIDENCE
+            sufficiency_detail = "min_supporting_evidence"
         elif policy["requires_proven_context"] and not any(
             str(e.get("data", {}).get("context_kind")) in PROVEN_CONTEXT_KINDS
             for e in top_supporting
         ):
             reason = REASON_INSUFFICIENT_EVIDENCE
+            sufficiency_detail = "proven_context_missing"
 
         if reason is None:
             decisive_negative = [
@@ -183,17 +192,21 @@ class RuleEngine:
             ]
             if decisive_negative:
                 reason = REASON_CONFLICTING_EVIDENCE
+                sufficiency_detail = "decisive_contradiction"
 
         if reason is None:
             min_gap = float(self._decision_rules["min_gap_between_top_two"])
             if len(ranked) > 1 and (top.score - second_score) < min_gap:
                 reason = REASON_AMBIGUOUS_EVIDENCE
+                sufficiency_detail = "min_gap"
 
         if reason is None and top.score < float(self._decision_rules["min_score_to_select"]):
             reason = REASON_INSUFFICIENT_EVIDENCE
+            sufficiency_detail = "min_score"
 
         if reason is not None and failures and reason == REASON_INSUFFICIENT_EVIDENCE:
             reason = REASON_INCOMPLETE_ANALYSIS
+            sufficiency_detail = "extraction_incomplete"
 
         supporting_ids = tuple(str(e["id"]) for e in supporting)
         contradicting_ids = tuple(str(e["id"]) for e in contradicting)
@@ -217,6 +230,7 @@ class RuleEngine:
         return Decision(
             status=STATUS_ABSTAINED,
             reason_code=reason,
+            sufficiency_detail=sufficiency_detail,
             selected=None,
             candidates=demoted,
             supporting_ids=supporting_ids,
