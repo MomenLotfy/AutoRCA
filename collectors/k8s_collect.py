@@ -64,6 +64,20 @@ def events_of(pod_name, namespace, context) -> dict:
     return {"kind": "List", "items": items}
 
 
+# kubectl logs --previous exits 0 with this exact line when the previous
+# container instance's log file is already gone. It is not evidence and
+# must never be saved as a log. Whole-stdout full match only, so a real
+# log that merely mentions the phrase is kept verbatim.
+_LOG_SENTINEL = re.compile(
+    r"unable to retrieve container logs for (?:docker|containerd|cri-o)://\S+\.?")
+
+
+def _usable_log(done) -> bool:
+    """A log fetch counts only if it succeeded and brought back real text."""
+    return (done.returncode == 0 and bool(done.stdout.strip())
+            and not _LOG_SENTINEL.fullmatch(done.stdout.strip()))
+
+
 def collect(pod_name, namespace, context, out: Path) -> list:
     """Write the evidence files and return the matching analyze flags."""
     got = _kubectl(context, "get", "pod", pod_name, f"--namespace={namespace}", "-o", "json")
@@ -82,9 +96,9 @@ def collect(pod_name, namespace, context, out: Path) -> list:
     for container in failing_containers(pod):
         base = ("logs", pod_name, f"--namespace={namespace}", f"--container={container}", "--tail=500")
         done = _kubectl(context, *base, "--previous")
-        if done.returncode != 0:
+        if not _usable_log(done):
             done = _kubectl(context, *base)
-        if done.returncode == 0:
+        if _usable_log(done):
             logs.append(done.stdout)
     text = redact_text("\n".join(logs))
     if text.strip():
