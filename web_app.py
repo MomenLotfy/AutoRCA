@@ -63,6 +63,7 @@ from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_structure, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from validation.final_rca_validator import FinalRCAValidationError
+from web.history import HistoryError, HistoryStore, is_valid_history_id
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 STATIC_ROOT = PROJECT_ROOT / "web" / "static"
@@ -140,6 +141,10 @@ class WebSettings:
     rate_window_seconds: int = 60
     allowed_roots: Tuple[Path, ...] = ()
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
+    # Wave 4c: investigation history is opt-in. None (the default) means
+    # off: nothing is stored and no file is created. Set only via
+    # AUTORCA_HISTORY_DIR (absolute path); see web/history.py.
+    history_dir: Optional[Path] = None
 
     @property
     def is_loopback(self) -> bool:
@@ -175,6 +180,13 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> WebSettings:
             f"AUTORCA_MAX_FILE_BYTES must be {MAX_FILE_BYTES_CEILING} or less "
             f"(the hard ceiling), got {max_file_bytes}."
         )
+    history_raw = (env.get("AUTORCA_HISTORY_DIR") or "").strip()
+    history_dir = Path(history_raw).expanduser() if history_raw else None
+    if history_dir is not None and not history_dir.is_absolute():
+        raise AnalysisRequestError(
+            "AUTORCA_HISTORY_DIR must be an absolute path, or unset to "
+            "keep history off."
+        )
     roots_raw = env.get("AUTORCA_ALLOWED_ROOTS") or ""
     allowed_roots = tuple(
         Path(part).expanduser().resolve()
@@ -188,6 +200,7 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> WebSettings:
         rate_window_seconds=rate_window,
         allowed_roots=allowed_roots,
         max_file_bytes=max_file_bytes,
+        history_dir=history_dir,
     )
 
 
@@ -653,10 +666,111 @@ def analyze_incident(
 
     `uploads` is source field -> already-validated text held in memory
     (Wave 4b). It is never written to disk and no filename reaches here.
+
+    Wave 4c: when history is enabled (settings.history_dir), one
+    redacted summary record is stored after redaction. A storage
+    failure is reported in the response flag and never discards the
+    deterministic decision. When history is off, the response shape is
+    unchanged and nothing is written anywhere.
     """
-    return redact_structure(
+    result = redact_structure(
         _analyze_incident(payload, settings, deadline=deadline, uploads=uploads)
     )
+    resolved = settings or AutoRCAHandler.settings
+    if resolved.history_dir is not None:
+        result["history"] = _record_history(resolved, result, payload, uploads)
+        result = redact_structure(result)
+    return result
+
+
+def _history_source_kinds(payload: dict, uploads: Optional[Dict[str, str]]) -> list:
+    """Source kinds supplied, by field name only. Never paths/content."""
+    kinds = []
+    if isinstance(payload.get("repo"), str) and payload["repo"].strip():
+        if payload.get("no_diff") is not True:
+            kinds.append("git_diff")
+    uploaded = uploads or {}
+    for field, _source_name in SOURCE_FIELDS:
+        supplied = field in uploaded or (
+            isinstance(payload.get(field), str) and payload[field].strip()
+        )
+        if supplied:
+            kinds.append(field)
+    return kinds
+
+
+def _history_record(result: dict, payload: dict, uploads) -> dict:
+    """Whitelist summary of the already-redacted response.
+
+    Deliberately excludes: raw evidence and raw_reference text,
+    repository/commit/branch, source paths, the token, and all LLM
+    output. Extraction failures keep kind/source/error type only; the
+    free-text message is not stored.
+    """
+    deterministic = result.get("deterministic") or {}
+    candidates = [
+        {
+            "id": candidate.get("id"),
+            "failure_type_id": candidate.get("failure_type_id"),
+            "label": candidate.get("label"),
+            "score": candidate.get("score"),
+            "score_kind": candidate.get("score_kind"),
+            "status": candidate.get("status"),
+        }
+        for candidate in (deterministic.get("candidates") or [])[:20]
+        if isinstance(candidate, dict)
+    ]
+    selected = next(
+        (c for c in candidates if c.get("status") == "selected"), None
+    )
+    explanation = deterministic.get("explanation")
+    return {
+        "id": secrets.token_urlsafe(18),
+        "recorded_at": datetime.now(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z"),
+        "environment": deterministic.get("environment"),
+        "sources": _history_source_kinds(payload, uploads),
+        "status": deterministic.get("status"),
+        "reason_code": deterministic.get("reason_code"),
+        "root_cause": deterministic.get("root_cause"),
+        "failure_type_id": selected.get("failure_type_id") if selected else None,
+        "confidence": deterministic.get("confidence"),
+        "confidence_kind": deterministic.get("confidence_kind"),
+        "severity": deterministic.get("severity"),
+        "explanation": explanation[:500] if isinstance(explanation, str) else None,
+        "evidence_summary": [
+            {
+                "id": item.get("id"),
+                "source": item.get("source"),
+                "polarity": item.get("polarity"),
+                "classification_rule_id": item.get("classification_rule_id"),
+            }
+            for item in (deterministic.get("evidence_summary") or [])[:100]
+            if isinstance(item, dict)
+        ],
+        "candidates": candidates,
+        "extraction_failures": [
+            {
+                "extractor_id": failure.get("extractor_id"),
+                "source": failure.get("source"),
+                "error_type": failure.get("error_type"),
+            }
+            for failure in (deterministic.get("extraction_failures") or [])[:20]
+            if isinstance(failure, dict)
+        ],
+    }
+
+
+def _record_history(settings, result: dict, payload: dict, uploads) -> dict:
+    """Best-effort history write. Failure never loses the diagnosis."""
+    try:
+        record = redact_structure(_history_record(result, payload, uploads))
+        record_id = HistoryStore(settings.history_dir).append(record)
+    except Exception as exc:  # noqa: BLE001 - diagnosis must survive storage
+        LOG.warning("history write failed type=%s", type(exc).__name__)
+        return {"enabled": True, "stored": False, "id": None}
+    return {"enabled": True, "stored": True, "id": record_id}
 
 
 def _analyze_incident(
@@ -968,7 +1082,9 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
-        if path == "/":
+        if path == "/api/history" or path.startswith("/api/history/"):
+            self._handle_history(path)
+        elif path == "/":
             self._serve_static("index.html")
         elif path in {"/app.js", "/styles.css"}:
             self._serve_static(path.lstrip("/"))
@@ -978,6 +1094,70 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self.end_headers()
         else:
             self._send_json({"error": "Not found"}, 404)
+
+    def _handle_history(self, path: str) -> None:
+        """Token-gated history reads. Same check order as analyze:
+        Host (421), Origin (403), auth (401), rate limit (429)."""
+        if not self._host_allowed():
+            self._send_json({"error": "Unexpected Host header."}, 421)
+            return
+        if not self._origin_allowed():
+            self._send_json(
+                {"error": "Cross-origin requests are not allowed."}, 403
+            )
+            return
+        settings = self.settings
+        if not token_matches(self._provided_token(), settings):
+            self._send_json(
+                {"error": "This server requires an access token. Open the URL printed at startup, or paste the token from the token file."},
+                401,
+                extra_headers={"WWW-Authenticate": 'Bearer realm="AutoRCA"'},
+            )
+            return
+        allowed, retry_after = self.limiter.hit(
+            f"history:{self.client_address[0] if self.client_address else 'unknown'}",
+            settings.rate_limit,
+            settings.rate_window_seconds,
+        )
+        if not allowed:
+            self._send_json(
+                {"error": "Too many requests from this client. Wait a moment and try again."},
+                429,
+                extra_headers={"Retry-After": str(int(retry_after) + 1)},
+            )
+            return
+        if settings.history_dir is None:
+            self._send_json(
+                {"error": "History is not enabled on this server."}, 404
+            )
+            return
+        store = HistoryStore(settings.history_dir)
+        try:
+            if path == "/api/history":
+                records = store.list_records()
+                self._send_json(
+                    redact_structure(
+                        {"history_enabled": True, "records": records}
+                    ),
+                    200,
+                )
+                return
+            record_id = path[len("/api/history/"):]
+            record = (
+                store.get_record(record_id)
+                if is_valid_history_id(record_id)
+                else None
+            )
+            if record is None:
+                self._send_json({"error": "History record not found."}, 404)
+                return
+            self._send_json(
+                redact_structure({"history_enabled": True, "record": record}),
+                200,
+            )
+        except HistoryError as exc:
+            LOG.warning("history read failed type=%s", type(exc).__name__)
+            self._send_json({"error": "History could not be read."}, 500)
 
     def do_POST(self) -> None:
         if urlparse(self.path).path != "/api/analyze":
@@ -1545,6 +1725,18 @@ def main() -> int:
     print(f"Platform: {platform_name} (Linux is fully supported; macOS is best-effort).", flush=True)
     print(f"Allowed roots: {', '.join(roots)}", flush=True)
     print(f"Max file size: {settings.max_file_bytes} bytes", flush=True)
+    if settings.history_dir is not None:
+        print(
+            f"History: on, redacted summaries only in {settings.history_dir} "
+            "(directory 0700, file 0600, last 200 records)",
+            flush=True,
+        )
+    else:
+        print(
+            "History: off (set AUTORCA_HISTORY_DIR to an absolute path to "
+            "store redacted investigation summaries)",
+            flush=True,
+        )
     if token_path is not None:
         print(f"Web token file: {token_path} (mode 0600; the token itself is never printed)", flush=True)
     print(

@@ -3,6 +3,10 @@ const submitButton = document.querySelector("#submit-button");
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
 const emptyState = document.querySelector("#empty-state");
+const historyList = document.querySelector("#history-list");
+const historyDetail = document.querySelector("#history-detail");
+const historyStatus = document.querySelector("#history-status");
+const historyRefresh = document.querySelector("#history-refresh");
 
 const SOURCE_LABELS = {
   traceback: "Application traceback",
@@ -121,6 +125,9 @@ form.addEventListener("submit", async (event) => {
 
     clearStatus();
     render(payload);
+    if (payload.history && payload.history.stored) {
+      loadHistory(token);
+    }
   } catch (error) {
     setStatus(error.message || "The analysis could not run.", "error");
   } finally {
@@ -129,6 +136,84 @@ form.addEventListener("submit", async (event) => {
     form.removeAttribute("aria-busy");
   }
 });
+
+const currentToken = () => {
+  const field = form.querySelector('input[name="token"]');
+  return String((field && field.value) || "").trim() || storedToken() || fragmentToken;
+};
+
+const setHistoryStatus = (message) => {
+  if (!historyStatus) return;
+  historyStatus.hidden = !message;
+  historyStatus.textContent = message || "";
+};
+
+async function loadHistory(token) {
+  if (!historyList) return;
+  const headers = {};
+  const effective = token || currentToken();
+  if (effective) headers["X-AutoRCA-Token"] = effective;
+  try {
+    const response = await fetch("/api/history", { headers });
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      historyList.replaceChildren();
+      setHistoryStatus("History is off on this server. Set AUTORCA_HISTORY_DIR to store redacted summaries.");
+      return;
+    }
+    if (!response.ok) throw new Error(payload.error || `The server answered ${response.status}.`);
+    const records = Array.isArray(payload.records) ? payload.records : [];
+    historyList.replaceChildren();
+    if (records.length === 0) {
+      const row = document.createElement("div");
+      row.className = "evidence evidence--empty";
+      row.textContent = "No stored investigations yet.";
+      historyList.append(row);
+      setHistoryStatus("");
+      return;
+    }
+    records.forEach((record) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "evidence";
+      const when = String(record.recorded_at || "");
+      const outcome = record.root_cause
+        ? humanize(record.root_cause)
+        : String(record.status || "unknown").replace(/_/g, " ");
+      const confidence = typeof record.confidence === "number"
+        ? ` · confidence ${record.confidence.toFixed(2)} (rule weight)`
+        : "";
+      row.textContent = `${when} · ${outcome}${confidence}`;
+      row.addEventListener("click", () => showHistoryRecord(record.id, effective));
+      historyList.append(row);
+    });
+    setHistoryStatus("");
+  } catch (error) {
+    setHistoryStatus(error.message || "History could not be loaded.");
+  }
+}
+
+async function showHistoryRecord(id, token) {
+  if (!historyDetail || !id) return;
+  const headers = {};
+  if (token) headers["X-AutoRCA-Token"] = token;
+  try {
+    const response = await fetch(`/api/history/${encodeURIComponent(id)}`, { headers });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `The server answered ${response.status}.`);
+    historyDetail.hidden = false;
+    historyDetail.textContent = JSON.stringify(payload.record || {}, null, 2);
+  } catch (error) {
+    setHistoryStatus(error.message || "That history record could not be loaded.");
+  }
+}
+
+if (historyRefresh) {
+  historyRefresh.addEventListener("click", () => loadHistory());
+}
+if (storedToken() || fragmentToken) {
+  loadHistory();
+}
 
 function render(payload) {
   const decision = payload.deterministic || {};

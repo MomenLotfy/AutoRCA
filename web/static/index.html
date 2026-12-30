@@ -233,6 +233,20 @@
         </article>
       </section>
 
+      <section id="history" class="panel" aria-label="Investigation history">
+        <header class="panel__head">
+          <div>
+            <p class="eyebrow">HISTORY</p>
+            <h2>Investigation history</h2>
+          </div>
+          <button type="button" id="history-refresh">Refresh history</button>
+        </header>
+        <p class="field__hint">Opt-in on the server (AUTORCA_HISTORY_DIR). Only redacted summaries are stored: outcome, root cause, source kinds and evidence ids. Raw logs, paths and tokens are never stored, so a past run cannot be re-run from here.</p>
+        <p id="history-status" class="status" role="status" aria-live="polite" hidden></p>
+        <div id="history-list" class="evidence-list"></div>
+        <pre id="history-detail" class="reasoning" hidden></pre>
+      </section>
+
       <footer>
         <span>AutoRCA reads local files or uploaded evidence held in memory. Nothing is pushed to your repository.</span>
         <span>Analysis id <span id="footer-analysis-id">—</span></span>
