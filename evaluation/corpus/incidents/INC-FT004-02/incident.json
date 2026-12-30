@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT004-02",
+  "description": "Recorded FT004 evidence (INC-FT004-02).",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT004",
+    "root_cause_label": "import_error",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "import_error"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (py-import): from collections import Mapping, a name removed in Python 3.10+, ends the container log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft004",
+    "real-recording",
+    "python"
+  ]
+}

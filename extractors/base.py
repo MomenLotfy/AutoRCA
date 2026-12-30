@@ -10,6 +10,7 @@ from extractors.registry import VALID_SOURCES, ExtractorMetadata, registry
 VALID_OBSERVATION_KINDS: Tuple[str, ...] = (
     "key_error",
     "module_not_found_error",
+    "import_error", "missing_required_input",
     "address_in_use_error",
     "port_conflict_recovery",
     "diff_removed_line",

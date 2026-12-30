@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT004-03",
+  "description": "Recorded FT004 evidence (INC-FT004-03).",
+  "environment": "staging",
+  "sources": {
+    "ci_log": "ci_log.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT004",
+    "root_cause_label": "import_error",
+    "key_evidence": [
+      {
+        "source": "ci_log",
+        "kind": "import_error"
+      }
+    ]
+  },
+  "rationale": "Recorded GitHub Actions run (temporary recording workflow, deleted after capture): the same removed-name import ends the step.",
+  "tags": [
+    "supported",
+    "ft004",
+    "real-recording",
+    "ci"
+  ]
+}

@@ -7,14 +7,19 @@
     "ci_log": "ci_log.txt"
   },
   "expected": {
-    "outcome": "abstain",
-    "failure_type": null,
-    "root_cause_label": null,
-    "key_evidence": []
+    "outcome": "diagnose",
+    "failure_type": "FT008",
+    "root_cause_label": "missing_required_input_or_secret",
+    "key_evidence": [
+      {
+        "source": "ci_log",
+        "kind": "missing_required_input"
+      }
+    ]
   },
-  "rationale": "النوع FT008 (missing_secret) planned. السر مش متغير بيئة وقت تشغيل (ده فرق حقيقي عن FT001)، ومفيش قاعدة له، فالمتوقع امتناع.",
+  "rationale": "FT008 implemented in Wave 7a (rules-config-v10): exact Actions not-supplied shape with exit line. Wording stays honest: secret vs plain input is undistinguished.",
   "tags": [
-    "unsupported",
+    "supported",
     "ft008"
   ]
 }

@@ -1,0 +1,40 @@
+﻿2026-12-30T19:16:52.9092515Z Current runner version: '2.338.2'
+2026-12-30T19:16:52.9131141Z ##[group]Runner Image Provisioner
+2026-12-30T19:16:52.9132750Z Hosted Compute Agent
+2026-12-30T19:16:52.9133920Z Version: 20261207.648
+2026-12-30T19:16:52.9135132Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-30T19:16:52.9136612Z Build Date: 2026-12-07T12:11:09Z
+2026-12-30T19:16:52.9137838Z Worker ID: {55370bff-7404-403f-a1ae-f8bee2dc2af8}
+2026-12-30T19:16:52.9139149Z Region: eastus
+2026-12-30T19:16:52.9140073Z Cloud: Azure
+2026-12-30T19:16:52.9141027Z ##[endgroup]
+2026-12-30T19:16:52.9143540Z ##[group]Operating System
+2026-12-30T19:16:52.9144696Z Ubuntu
+2026-12-30T19:16:52.9145843Z 26.04.1
+2026-12-30T19:16:52.9146887Z LTS
+2026-12-30T19:16:52.9147784Z ##[endgroup]
+2026-12-30T19:16:52.9148850Z ##[group]Runner Image
+2026-12-30T19:16:52.9149959Z Image: ubuntu-26.04
+2026-12-30T19:16:52.9150998Z Version: 20261214.36.1
+2026-12-30T19:16:52.9152912Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-30T19:16:52.9156201Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-30T19:16:52.9157949Z ##[endgroup]
+2026-12-30T19:16:52.9160525Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T19:16:52.9163627Z Contents: read
+2026-12-30T19:16:52.9164748Z Metadata: read
+2026-12-30T19:16:52.9166049Z ##[endgroup]
+2026-12-30T19:16:52.9169373Z Secret source: Actions
+2026-12-30T19:16:52.9171110Z Cache mode: write
+2026-12-30T19:16:52.9172625Z Prepare workflow directory
+2026-12-30T19:16:52.9682914Z Prepare all required actions
+2026-12-30T19:16:52.9805193Z Complete job name: ft004-import
+﻿2026-12-30T19:16:53.0959675Z ##[group]Run python3 -c "from collections import Mapping"
+2026-12-30T19:16:53.0960907Z [36;1mpython3 -c "from collections import Mapping"[0m
+2026-12-30T19:16:53.1373785Z shell: /usr/bin/bash -e {0}
+2026-12-30T19:16:53.1375538Z ##[endgroup]
+2026-12-30T19:16:53.2516122Z Traceback (most recent call last):
+2026-12-30T19:16:53.2517593Z   File "<string>", line 1, in <module>
+2026-12-30T19:16:53.2518921Z     from collections import Mapping
+2026-12-30T19:16:53.2520625Z ImportError: cannot import name 'Mapping' from 'collections' (/usr/lib/python3.14/collections/__init__.py)
+2026-12-30T19:16:53.2696157Z ##[error]Process completed with exit code 1.
+﻿2026-12-30T19:16:53.2865834Z Cleaning up orphan processes

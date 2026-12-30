@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v9",
+  "config_id": "rules-config-v10",
 
   "classification_rules": [
     {
@@ -265,7 +265,47 @@
   "produces_failure_type_id": "FT003",
   "classification_method": "rule",
   "description": "Uncaught Java/Go bind error ending the container log, with the crashed pod as proof."
-}
+},
+    {
+      "id": "CR023",
+      "observation_kind": "import_error",
+      "source": "traceback",
+      "conditions": [],
+      "produces_failure_type_id": "FT004",
+      "classification_method": "rule",
+      "description": "Uncaught cannot-import-name ImportError ending the traceback; the module resolved to a real path, so it is version/path skew, not a missing dependency (FT002)."
+    },
+    {
+      "id": "CR024",
+      "observation_kind": "import_error",
+      "source": "ci_log",
+      "conditions": [],
+      "produces_failure_type_id": "FT004",
+      "classification_method": "rule",
+      "description": "Uncaught cannot-import-name ImportError ending a CI step, module resolved to a real path."
+    },
+    {
+      "id": "CR025",
+      "observation_kind": "import_error",
+      "source": "docker_output",
+      "conditions": [
+        { "field": "data.crash_proven", "matches": "^true$" }
+      ],
+      "produces_failure_type_id": "FT004",
+      "classification_method": "rule",
+      "description": "Uncaught cannot-import-name ImportError ending the container log, with the crashed pod as proof."
+    },
+    {
+      "id": "CR026",
+      "observation_kind": "missing_required_input",
+      "source": "ci_log",
+      "conditions": [
+        { "field": "data.secret_or_input", "matches": "^undistinguished$" }
+      ],
+      "produces_failure_type_id": "FT008",
+      "classification_method": "rule",
+      "description": "GitHub Actions runner: required input not supplied, exact shape with exit line. The message does not distinguish a secret from a plain required input, and the diagnosis says so."
+    }
   ],
 
   "hypothesis_rules": {
@@ -279,7 +319,9 @@
     "FT009": { "links": [ { "hypothesis_id": "RC_dependency_unreachable", "relation": "supports", "weight": 0.60 } ] },
     "FT010": { "links": [ { "hypothesis_id": "RC_permission_denied", "relation": "supports", "weight": 0.60 } ] },
     "FT014": { "links": [ { "hypothesis_id": "RC_bad_command", "relation": "supports", "weight": 0.60 } ] },
-    "FT015": { "links": [ { "hypothesis_id": "RC_unschedulable_pod", "relation": "supports", "weight": 0.60 } ] }
+    "FT015": { "links": [ { "hypothesis_id": "RC_unschedulable_pod", "relation": "supports", "weight": 0.60 } ] },
+    "FT004": { "links": [ { "hypothesis_id": "RC_import_error", "relation": "supports", "weight": 0.55 } ] },
+    "FT008": { "links": [ { "hypothesis_id": "RC_missing_required_input", "relation": "supports", "weight": 0.55 } ] }
   },
 
   "corroboration_rules": {
@@ -307,7 +349,11 @@
       "CR019": 0.35,
       "CR020": 0.35,
       "CR021": 0.35,
-      "CR022": 0.35
+      "CR022": 0.35,
+      "CR023": 0.35,
+      "CR024": 0.35,
+      "CR025": 0.35,
+      "CR026": 0.35
     }
   },
 
@@ -376,7 +422,9 @@
       "RC_port_conflict": {
         "min_supporting_evidence": 1,
         "requires_proven_context": false
-      }
+      },
+      "RC_import_error": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_missing_required_input": { "min_supporting_evidence": 1, "requires_proven_context": false }
     }
   },
 
@@ -408,7 +456,9 @@
     "FT009": "Check that the dependency is running and that the host and port are correct.",
     "FT010": "Check the container user, securityContext and file or volume ownership.",
     "FT014": "Check command and args in the pod spec and the entrypoint in the image.",
-    "FT015": "Read the scheduler message: node selectors, affinity, taints or resource requests."
+    "FT015": "Read the scheduler message: node selectors, affinity, taints or resource requests.",
+    "FT004": "The module is installed but the imported name is not in it: align the pinned version with the code that imports the name, or fix the import.",
+    "FT008": "Supply the named required input/secret in the CI configuration (repository or environment secrets/inputs), then rerun. The runner message does not say whether it was a secret or a plain input."
   },
 
   "hypotheses_catalog": {
@@ -447,6 +497,18 @@
     "RC_permission_denied": {"public_id": "RC9", "failure_type_id": "FT010", "label": "permission_denied", "description": "The process exited because the operating system denied it access."},
     "RC_bad_command": {"public_id": "RC10", "failure_type_id": "FT014", "label": "bad_command", "description": "The container cannot start because its command cannot be executed."},
     "RC_unschedulable_pod": {"public_id": "RC11", "failure_type_id": "FT015", "label": "unschedulable_pod", "description": "No node can run the pod."},
+    "RC_import_error": {
+      "public_id": "RC12",
+      "failure_type_id": "FT004",
+      "label": "import_error",
+      "description": "The module resolved to an installed file but does not provide the imported name: version or path skew, not a missing package."
+    },
+    "RC_missing_required_input": {
+      "public_id": "RC13",
+      "failure_type_id": "FT008",
+      "label": "missing_required_input_or_secret",
+      "description": "CI required an input that was not supplied. The runner message does not distinguish a secret from a plain required input."
+    },
     "RC_port_conflict": {
       "public_id": "RC3",
       "failure_type_id": "FT003",
