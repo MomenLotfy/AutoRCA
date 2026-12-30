@@ -26,6 +26,22 @@ _RECOVERY_LINE_PATTERN = re.compile(
 )
 
 
+def _may_match(text: str, literal: str) -> bool:
+    """Necessary-condition gate for a case-insensitive literal.
+
+    May return False only on ASCII text without the literal;
+    non-ASCII always scans (Python (?i) unicode folding).
+    """
+    return _may_match_any(text, (literal,))
+
+
+def _may_match_any(text: str, literals) -> bool:
+    if not text.isascii():
+        return True
+    lowered = text.lower()
+    return any(literal in lowered for literal in literals)
+
+
 @registry.register(
     ExtractorMetadata(
         extractor_id="port_conflict_docker_extractor",
@@ -50,8 +66,21 @@ class PortConflictDockerExtractor(BaseExtractor):
             return observations
 
         seen_signatures: set[str] = set()
+        conflict_ports: List[int] = []
 
-        for match in _NODE_EADDRINUSE_PATTERN.finditer(raw_content):
+        # Wave 5c gates: patterns cannot match without their literal
+        # (case-insensitive; ASCII guard, non-ASCII always scans).
+        node_matches = (
+            list(_NODE_EADDRINUSE_PATTERN.finditer(raw_content))
+            if _may_match(raw_content, "eaddrinuse") else []
+        )
+        python_matches = (
+            list(_PYTHON_ADDRESS_IN_USE_PATTERN.finditer(raw_content))
+            if _may_match(raw_content, "oserror") else []
+        )
+
+        for match in node_matches:
+            conflict_ports.append(int(match.group("port")))
             port = match.group("port")
             signature = f"node:{port}"
             if signature in seen_signatures:
@@ -69,8 +98,10 @@ class PortConflictDockerExtractor(BaseExtractor):
                 )
             )
 
-        for match in _PYTHON_ADDRESS_IN_USE_PATTERN.finditer(raw_content):
+        for match in python_matches:
             port = self._find_nearby_port(raw_content, match.start())
+            if port is not None:
+                conflict_ports.append(port)
             signature = f"python:{port if port is not None else match.start()}"
             if signature in seen_signatures:
                 continue
@@ -91,12 +122,15 @@ class PortConflictDockerExtractor(BaseExtractor):
                 )
             )
 
-        observations.extend(self._recovery_observations(context, raw_content))
+        observations.extend(
+            self._recovery_observations(context, raw_content, conflict_ports)
+        )
 
         return observations
 
     def _recovery_observations(
-        self, context: ExtractionContext, raw_content: str
+        self, context: ExtractionContext, raw_content: str,
+        conflict_ports: List[int],
     ) -> List[Observation]:
         """
         تعارض منفذ اتعالج: رسالة EADDRINUSE على منفذ P، وبعدها سطر صريح
@@ -107,17 +141,12 @@ class PortConflictDockerExtractor(BaseExtractor):
         والمنفذ مختلف. مفيش استنتاج من كلام عام زي "healthy" لوحده.
         """
         recovered: List[Observation] = []
-        conflict_ports: List[int] = []
-        for pattern in (_NODE_EADDRINUSE_PATTERN, _PYTHON_ADDRESS_IN_USE_PATTERN):
-            for match in pattern.finditer(raw_content):
-                port = match.groupdict().get("port")
-                if port is not None and port.isdigit():
-                    conflict_ports.append(int(port))
-                else:
-                    nearby = self._find_nearby_port(raw_content, match.start())
-                    if nearby is not None:
-                        conflict_ports.append(nearby)
         if not conflict_ports:
+            return recovered
+        if not _may_match_any(
+            raw_content,
+            ("listening on", "retrying on", "started on", "serving on"),
+        ):
             return recovered
 
         seen_pairs: set[tuple[int, int]] = set()

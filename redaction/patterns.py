@@ -46,6 +46,14 @@ class RedactionRule:
     pattern: "re.Pattern[str]"
     group: int | str = 0
     replacer: Optional[Callable[["re.Match[str]"], Optional[str]]] = None
+    # Necessary-condition literals (Wave 5c): the pattern cannot match
+    # unless at least one of these literals is present, so absence
+    # provably means zero substitutions and the rule may be skipped.
+    # Empty (default) = always run; custom rules keep full-scan cost.
+    # Case-insensitive literals are declared lowercase and may skip
+    # only on ASCII text (see redactor.py unicode guard).
+    prefilter: Tuple[str, ...] = ()
+    prefilter_case_insensitive: bool = False
 
 
 def looks_like_secret(value: str) -> bool:
@@ -155,6 +163,7 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 2) بيانات دخول داخل URL: المخطط والمستخدم يفضلوا، كلمة السر تتنقى.
     RedactionRule(
         name="url_credentials",
+        prefilter=("://",),
         token="[REDACTED:PASSWORD]",
         pattern=re.compile(
             r"(?P<prefix>[A-Za-z][A-Za-z0-9+.-]{0,20}://[^\s/:@]{1,64}:)"
@@ -169,6 +178,8 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 3) ترويسة Authorization بأي مخطط (Bearer / Basic / Token / Digest).
     RedactionRule(
         name="authorization_header",
+        prefilter=("authorization",),
+        prefilter_case_insensitive=True,
         token="[REDACTED:TOKEN]",
         pattern=re.compile(
             r"(?i)(?P<prefix>authorization[\"']?\s*[:=]\s*[\"']?"
@@ -180,6 +191,8 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 4) Bearer في أي مكان (لوج، traceback، رسالة خطأ).
     RedactionRule(
         name="bearer_token",
+        prefilter=("bearer",),
+        prefilter_case_insensitive=True,
         token="[REDACTED:TOKEN]",
         pattern=re.compile(r"(?i)(?P<prefix>\bbearer\s+)(?P<credential>[A-Za-z0-9._~+/=-]{8,512})"),
         replacer=lambda m: (
@@ -191,6 +204,8 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 5) Basic base64.
     RedactionRule(
         name="basic_token",
+        prefilter=("basic",),
+        prefilter_case_insensitive=True,
         token="[REDACTED:TOKEN]",
         pattern=re.compile(r"(?i)(?P<prefix>\bbasic\s+)(?P<credential>[A-Za-z0-9+/=]{8,512})"),
         replacer=lambda m: (
@@ -202,6 +217,7 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 6) JWT.
     RedactionRule(
         name="jwt",
+        prefilter=("eyJ",),
         token="[REDACTED:JWT]",
         pattern=re.compile(
             r"\beyJ[A-Za-z0-9_-]{5,200}\.[A-Za-z0-9_-]{5,400}\.[A-Za-z0-9_-]{5,400}\b"
@@ -210,6 +226,7 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 7) AWS access key id.
     RedactionRule(
         name="aws_access_key_id",
+        prefilter=("AKIA", "ASIA", "ABIA", "ACCA", "AGPA", "AIDA", "AIPA", "ANPA", "ANVA", "AROA"),
         token="[REDACTED:AWS_ACCESS_KEY_ID]",
         pattern=re.compile(
             r"\b(?:AKIA|ASIA|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|AROA)[A-Z0-9]{16}\b"
@@ -218,6 +235,8 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 8) AWS secret access key صريح (قبل القاعدة العامة للإسناد).
     RedactionRule(
         name="aws_secret_access_key",
+        prefilter=("aws_secret_access_key",),
+        prefilter_case_insensitive=True,
         token="[REDACTED:AWS_SECRET_ACCESS_KEY]",
         pattern=re.compile(
             r"(?i)(?P<prefix>aws_secret_access_key[\"']?\s*[:=]\s*[\"']?)"
@@ -228,6 +247,7 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 9) GitHub tokens.
     RedactionRule(
         name="github_token",
+        prefilter=("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"),
         token="[REDACTED:GITHUB_TOKEN]",
         pattern=re.compile(
             r"\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})\b"
@@ -236,6 +256,7 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     # 10) مفاتيح مزودين شائعة (OpenAI / Stripe / Slack / Google / SendGrid).
     RedactionRule(
         name="api_key",
+        prefilter=("sk-", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "xox", "AIza", "SG."),
         token="[REDACTED:API_KEY]",
         pattern=re.compile(
             r"(?:\bsk-[A-Za-z0-9_-]{20,200}\b"
@@ -249,6 +270,8 @@ DEFAULT_RULES: Tuple[RedactionRule, ...] = (
     #     في .env وJSON وYAML وملفات الإعداد وداخل الـ diffs.
     RedactionRule(
         name="secret_assignment",
+        prefilter=("password", "passwd", "pwd", "secret", "token", "api", "access", "private", "auth", "credential"),
+        prefilter_case_insensitive=True,
         token=ASSIGNMENT_TOKEN,
         pattern=re.compile(
             r"(?i)(?P<prefix>" + _SENSITIVE_KEY + r"[\"']?\s*[:=]\s*[\"']?)"
