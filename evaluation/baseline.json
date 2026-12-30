@@ -1,12 +1,12 @@
 {
   "corpus": {
     "expected_abstain": 20,
-    "expected_diagnose": 29,
-    "incidents": 49
+    "expected_diagnose": 40,
+    "incidents": 60
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v7",
+    "rules_config_id": "rules-config-v8",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
@@ -99,6 +99,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 8000
             },
             "evidence_id": "E2",
@@ -226,6 +228,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 8080
             },
             "evidence_id": "E1",
@@ -1020,6 +1024,126 @@
       }
     },
     {
+      "actual_failure_type_id": "FT002",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_dependency",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT002",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_dependency",
+      "explanation": "النظام اختار FT002 (missing_dependency) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT002-07",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR018",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "MODULE_NOT_FOUND",
+            "fatal_exit_code": "1",
+            "language": "node",
+            "module": "express"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT002",
+          "raw_reference": "Error: Cannot find module 'express'",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft002",
+        "real-recording",
+        "node"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR018",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "MODULE_NOT_FOUND",
+              "fatal_exit_code": "1",
+              "language": "node",
+              "module": "express"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT002",
+            "raw_reference": "Error: Cannot find module 'express'",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT002",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT002",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_dependency",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT002",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_dependency",
+      "explanation": "النظام اختار FT002 (missing_dependency) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT002-08",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR018",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "ClassNotFoundException",
+            "fatal_exit_code": "1",
+            "language": "java",
+            "module": "org.postgresql.Driver"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT002",
+          "raw_reference": "Exception in thread \"main\" java.lang.ClassNotFoundException: org.postgresql.Driver",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft002",
+        "real-recording",
+        "java"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR018",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "ClassNotFoundException",
+              "fatal_exit_code": "1",
+              "language": "java",
+              "module": "org.postgresql.Driver"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT002",
+            "raw_reference": "Exception in thread \"main\" java.lang.ClassNotFoundException: org.postgresql.Driver",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT002",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": "FT003",
       "actual_outcome": "diagnose",
       "actual_root_cause_label": "port_conflict",
@@ -1036,6 +1160,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "node",
+            "pod_crash_required": "false",
             "port": 8000
           },
           "evidence_id": "E1",
@@ -1057,6 +1183,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 8000
             },
             "evidence_id": "E1",
@@ -1087,6 +1215,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "python",
+            "pod_crash_required": "false",
             "port": 5432
           },
           "evidence_id": "E1",
@@ -1108,6 +1238,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "python",
+              "pod_crash_required": "false",
               "port": 5432
             },
             "evidence_id": "E1",
@@ -1138,6 +1270,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "node",
+            "pod_crash_required": "false",
             "port": 3000
           },
           "evidence_id": "E1",
@@ -1159,6 +1293,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 3000
             },
             "evidence_id": "E1",
@@ -1189,6 +1325,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "node",
+            "pod_crash_required": "false",
             "port": 8000
           },
           "evidence_id": "E1",
@@ -1199,6 +1337,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "node",
+            "pod_crash_required": "false",
             "port": 8001
           },
           "evidence_id": "E2",
@@ -1220,6 +1360,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 8000
             },
             "evidence_id": "E1",
@@ -1230,6 +1372,8 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "node",
+              "pod_crash_required": "false",
               "port": 8001
             },
             "evidence_id": "E2",
@@ -1260,6 +1404,8 @@
         {
           "classification_rule_id": "CR005",
           "data": {
+            "language": "python",
+            "pod_crash_required": "false",
             "port": null
           },
           "evidence_id": "E1",
@@ -1281,11 +1427,193 @@
           {
             "classification_rule_id": "CR005",
             "data": {
+              "language": "python",
+              "pod_crash_required": "false",
               "port": null
             },
             "evidence_id": "E1",
             "failure_type_id": "FT003",
             "raw_reference": "OSError: [Errno 98] Address in use",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT003",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT003",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "port_conflict",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT003",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "port_conflict",
+      "explanation": "النظام اختار FT003 (port_conflict) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT003-06",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR021",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "BindException",
+            "fatal_exit_code": "1",
+            "language": "java",
+            "pod_crash_required": "true",
+            "port": null
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT003",
+          "raw_reference": "Exception in thread \"main\" java.net.BindException: Address in use",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft003",
+        "real-recording",
+        "java"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR021",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "BindException",
+              "fatal_exit_code": "1",
+              "language": "java",
+              "pod_crash_required": "true",
+              "port": null
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT003",
+            "raw_reference": "Exception in thread \"main\" java.net.BindException: Address in use",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT003",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT003",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "port_conflict",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT003",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "port_conflict",
+      "explanation": "النظام اختار FT003 (port_conflict) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT003-07",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR021",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "address_already_in_use",
+            "fatal_exit_code": "2",
+            "language": "go",
+            "pod_crash_required": "true",
+            "port": 8000
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT003",
+          "raw_reference": "panic: listen tcp :8000: bind: address already in use",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft003",
+        "real-recording",
+        "go"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR021",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "address_already_in_use",
+              "fatal_exit_code": "2",
+              "language": "go",
+              "pod_crash_required": "true",
+              "port": 8000
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT003",
+            "raw_reference": "panic: listen tcp :8000: bind: address already in use",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT003",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT003",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "port_conflict",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT003",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "port_conflict",
+      "explanation": "النظام اختار FT003 (port_conflict) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT003-08",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR005",
+          "data": {
+            "language": "node",
+            "pod_crash_required": "false",
+            "port": 8000
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT003",
+          "raw_reference": "EADDRINUSE: address already in use :::8000",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft003",
+        "real-recording",
+        "node"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR005",
+            "data": {
+              "language": "node",
+              "pod_crash_required": "false",
+              "port": 8000
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT003",
+            "raw_reference": "EADDRINUSE: address already in use :::8000",
             "source": "docker_output"
           }
         ],
@@ -1535,6 +1863,190 @@
       }
     },
     {
+      "actual_failure_type_id": "FT009",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "dependency_unreachable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT009",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "dependency_unreachable",
+      "explanation": "النظام اختار FT009 (dependency_unreachable) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT009-03",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR019",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "ECONNREFUSED",
+            "exception": "ConnectionRefusedError",
+            "fatal_exit_code": "1",
+            "language": "node",
+            "target": "127.0.0.1:5432"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT009",
+          "raw_reference": "Error: connect ECONNREFUSED 127.0.0.1:5432",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft009",
+        "real-recording",
+        "node"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR019",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "ECONNREFUSED",
+              "exception": "ConnectionRefusedError",
+              "fatal_exit_code": "1",
+              "language": "node",
+              "target": "127.0.0.1:5432"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT009",
+            "raw_reference": "Error: connect ECONNREFUSED 127.0.0.1:5432",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT009",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT009",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "dependency_unreachable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT009",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "dependency_unreachable",
+      "explanation": "النظام اختار FT009 (dependency_unreachable) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT009-04",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR019",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "ConnectException",
+            "exception": "ConnectionRefusedError",
+            "fatal_exit_code": "1",
+            "language": "java"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT009",
+          "raw_reference": "Exception in thread \"main\" java.net.ConnectException: Connection refused",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft009",
+        "real-recording",
+        "java"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR019",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "ConnectException",
+              "exception": "ConnectionRefusedError",
+              "fatal_exit_code": "1",
+              "language": "java"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT009",
+            "raw_reference": "Exception in thread \"main\" java.net.ConnectException: Connection refused",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT009",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT009",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "dependency_unreachable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT009",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "dependency_unreachable",
+      "explanation": "النظام اختار FT009 (dependency_unreachable) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT009-05",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR019",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "connection_refused",
+            "exception": "ConnectionRefusedError",
+            "fatal_exit_code": "1",
+            "language": "go",
+            "target": "127.0.0.1:5432"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT009",
+          "raw_reference": "2026/12/30 01:11:40 dial tcp 127.0.0.1:5432: connect: connection refused",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft009",
+        "real-recording",
+        "go"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR019",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "connection_refused",
+              "exception": "ConnectionRefusedError",
+              "fatal_exit_code": "1",
+              "language": "go",
+              "target": "127.0.0.1:5432"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT009",
+            "raw_reference": "2026/12/30 01:11:40 dial tcp 127.0.0.1:5432: connect: connection refused",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT009",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": null,
       "actual_outcome": "abstain",
       "actual_root_cause_label": null,
@@ -1602,6 +2114,192 @@
             "failure_type_id": "FT010",
             "raw_reference": "PermissionError: [Errno 13] Permission denied: '/etc/autorca'",
             "source": "traceback"
+          }
+        ],
+        "failure_type_id": "FT010",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT010",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "permission_denied",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT010",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "permission_denied",
+      "explanation": "النظام اختار FT010 (permission_denied) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT010-03",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR020",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "EACCES",
+            "exception": "PermissionError",
+            "fatal_exit_code": "1",
+            "language": "node",
+            "path": "/etc/autorca"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT010",
+          "raw_reference": "Error: EACCES: permission denied, open '/etc/autorca'",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft010",
+        "real-recording",
+        "node"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR020",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "EACCES",
+              "exception": "PermissionError",
+              "fatal_exit_code": "1",
+              "language": "node",
+              "path": "/etc/autorca"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT010",
+            "raw_reference": "Error: EACCES: permission denied, open '/etc/autorca'",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT010",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT010",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "permission_denied",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT010",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "permission_denied",
+      "explanation": "النظام اختار FT010 (permission_denied) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT010-04",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR020",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "FileNotFoundException",
+            "exception": "PermissionError",
+            "fatal_exit_code": "1",
+            "language": "java",
+            "path": "/etc/autorca"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT010",
+          "raw_reference": "Exception in thread \"main\" java.io.FileNotFoundException: /etc/autorca (Permission denied)",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft010",
+        "real-recording",
+        "java"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR020",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "FileNotFoundException",
+              "exception": "PermissionError",
+              "fatal_exit_code": "1",
+              "language": "java",
+              "path": "/etc/autorca"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT010",
+            "raw_reference": "Exception in thread \"main\" java.io.FileNotFoundException: /etc/autorca (Permission denied)",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT010",
+        "score": 0.6,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT010",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "permission_denied",
+      "classification": "correct_diagnosis",
+      "confidence": 0.6,
+      "environment": "local",
+      "expected_failure_type_id": "FT010",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "permission_denied",
+      "explanation": "النظام اختار FT010 (permission_denied) بثقة 0.60، مطابق للـground truth.",
+      "incident_id": "INC-FT010-05",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR020",
+          "data": {
+            "crash_proven": "true",
+            "error_code": "permission_denied",
+            "exception": "PermissionError",
+            "fatal_exit_code": "2",
+            "language": "go",
+            "path": "/etc/autorca"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT010",
+          "raw_reference": "panic: open /etc/autorca: permission denied",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft010",
+        "real-recording",
+        "go"
+      ],
+      "top_candidate": {
+        "confidence": 0.6,
+        "evidence": [
+          {
+            "classification_rule_id": "CR020",
+            "data": {
+              "crash_proven": "true",
+              "error_code": "permission_denied",
+              "exception": "PermissionError",
+              "fatal_exit_code": "2",
+              "language": "go",
+              "path": "/etc/autorca"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT010",
+            "raw_reference": "panic: open /etc/autorca: permission denied",
+            "source": "docker_output"
           }
         ],
         "failure_type_id": "FT010",
@@ -2033,7 +2731,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.5306,
+    "abstention_rate": 0.4333,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -2093,17 +2791,17 @@
       },
       "ft002": {
         "correct_abstention": 0,
-        "correct_diagnosis": 5,
+        "correct_diagnosis": 7,
         "false_diagnosis": 0,
-        "incidents": 6,
+        "incidents": 8,
         "incorrect_abstention": 1,
         "wrong_type": 0
       },
       "ft003": {
         "correct_abstention": 0,
-        "correct_diagnosis": 5,
+        "correct_diagnosis": 8,
         "false_diagnosis": 0,
-        "incidents": 5,
+        "incidents": 8,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2149,17 +2847,17 @@
       },
       "ft009": {
         "correct_abstention": 1,
-        "correct_diagnosis": 1,
+        "correct_diagnosis": 4,
         "false_diagnosis": 0,
-        "incidents": 2,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
       "ft010": {
         "correct_abstention": 1,
-        "correct_diagnosis": 1,
+        "correct_diagnosis": 4,
         "false_diagnosis": 0,
-        "incidents": 2,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2211,6 +2909,22 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "go": {
+        "correct_abstention": 0,
+        "correct_diagnosis": 3,
+        "false_diagnosis": 0,
+        "incidents": 3,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
+      "java": {
+        "correct_abstention": 0,
+        "correct_diagnosis": 4,
+        "false_diagnosis": 0,
+        "incidents": 4,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "multi_evidence": {
         "correct_abstention": 0,
         "correct_diagnosis": 1,
@@ -2237,9 +2951,9 @@
       },
       "node": {
         "correct_abstention": 0,
-        "correct_diagnosis": 2,
+        "correct_diagnosis": 6,
         "false_diagnosis": 0,
-        "incidents": 2,
+        "incidents": 6,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2269,9 +2983,9 @@
       },
       "real-recording": {
         "correct_abstention": 5,
-        "correct_diagnosis": 11,
+        "correct_diagnosis": 22,
         "false_diagnosis": 0,
-        "incidents": 16,
+        "incidents": 27,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2285,9 +2999,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 23,
+        "correct_diagnosis": 34,
         "false_diagnosis": 0,
-        "incidents": 29,
+        "incidents": 40,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -2326,7 +3040,7 @@
     },
     "classification_counts": {
       "correct_abstention": 20,
-      "correct_diagnosis": 23,
+      "correct_diagnosis": 34,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -2334,14 +3048,14 @@
     "confidence_calibration": {
       "0.55": {
         "accuracy": 1.0,
-        "correct": 7,
-        "diagnoses": 7,
+        "correct": 9,
+        "diagnoses": 9,
         "incorrect": 0
       },
       "0.60": {
         "accuracy": 1.0,
-        "correct": 12,
-        "diagnoses": 12,
+        "correct": 21,
+        "diagnoses": 21,
         "incorrect": 0
       },
       "0.90": {
@@ -2388,7 +3102,7 @@
       },
       "FT002": {
         "FT001": 0,
-        "FT002": 5,
+        "FT002": 7,
         "FT003": 0,
         "FT007": 0,
         "FT009": 0,
@@ -2403,7 +3117,7 @@
       "FT003": {
         "FT001": 0,
         "FT002": 0,
-        "FT003": 5,
+        "FT003": 8,
         "FT007": 0,
         "FT009": 0,
         "FT010": 0,
@@ -2433,7 +3147,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT007": 0,
-        "FT009": 1,
+        "FT009": 4,
         "FT010": 0,
         "FT011": 0,
         "FT012": 0,
@@ -2448,7 +3162,7 @@
         "FT003": 0,
         "FT007": 0,
         "FT009": 0,
-        "FT010": 1,
+        "FT010": 4,
         "FT011": 0,
         "FT012": 0,
         "FT013": 0,
@@ -2528,12 +3242,12 @@
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.2069,
+    "decision_error_rate": 0.15,
     "expected_abstain": 20,
-    "expected_diagnose": 29,
+    "expected_diagnose": 40,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.2069,
-    "macro_f1_supported": 0.9568,
+    "incorrect_abstention_rate": 0.15,
+    "macro_f1_supported": 0.959,
     "per_type": {
       "FT001": {
         "f1": 0.6153,
@@ -2547,15 +3261,15 @@
         "true_positives": 4
       },
       "FT002": {
-        "f1": 0.9091,
+        "f1": 0.9333,
         "failure_type_id": "FT002",
         "false_negatives": 1,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 5,
-        "recall": 0.8333,
-        "support": 6,
-        "true_positives": 5
+        "predicted": 7,
+        "recall": 0.875,
+        "support": 8,
+        "true_positives": 7
       },
       "FT003": {
         "f1": 1.0,
@@ -2563,10 +3277,10 @@
         "false_negatives": 0,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 5,
+        "predicted": 8,
         "recall": 1.0,
-        "support": 5,
-        "true_positives": 5
+        "support": 8,
+        "true_positives": 8
       },
       "FT007": {
         "f1": 1.0,
@@ -2585,10 +3299,10 @@
         "false_negatives": 0,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 1,
+        "predicted": 4,
         "recall": 1.0,
-        "support": 1,
-        "true_positives": 1
+        "support": 4,
+        "true_positives": 4
       },
       "FT010": {
         "f1": 1.0,
@@ -2596,10 +3310,10 @@
         "false_negatives": 0,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 1,
+        "predicted": 4,
         "recall": 1.0,
-        "support": 1,
-        "true_positives": 1
+        "support": 4,
+        "true_positives": 4
       },
       "FT011": {
         "f1": 1.0,
@@ -2657,7 +3371,7 @@
         "true_positives": 1
       }
     },
-    "total_incidents": 49
+    "total_incidents": 60
   },
   "schema_version": 1
 }

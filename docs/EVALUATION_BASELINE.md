@@ -310,3 +310,16 @@ KeyError: 'PORT'
 - Added five diagnose and two decoy incidents recorded on kind. Earlier incidents are unchanged.
 - Old sha256: `485bf5fa1fc3402bc98fe0558d4fc5619a5ca297e847e9e756cf528d9b320f9c`, archived in `docs/baseline-archive/evaluation-baseline-before-k8s-five.json`.
 - New sha256: `a0e91f1236977c10bb80996380e2124033d5aa608ed6613f97c85edad11b93cb`.
+
+## Baseline transition: Node/Java/Go language logs (rules-config-v8)
+
+- Added 11 diagnose incidents recorded on kind by `lab/k8s_lang.sh`:
+  INC-FT002-07/08, INC-FT003-06/07/08, INC-FT009-03/04/05, INC-FT010-03/04/05.
+  Corpus 49 -> 60 incidents.
+- Earlier incident outcomes are unchanged; FT003 selected-evidence data gains
+  `language`/`pod_crash_required` fields.
+- Correct diagnosis 23 -> 34; incorrect abstention rate 0.2069 -> 0.15;
+  false diagnosis unchanged at zero.
+- Old sha256: `a0e91f1236977c10bb80996380e2124033d5aa608ed6613f97c85edad11b93cb`, archived in
+  `docs/baseline-archive/evaluation-baseline-before-language-logs.json`.
+- New sha256: `b6afaf62a95f46803fdac8a17ca90d77102a51a2664a47a8bd6e4f477e563e0c`.

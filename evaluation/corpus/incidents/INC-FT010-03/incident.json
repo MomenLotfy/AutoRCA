@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT010-03",
+  "description": "Recorded kind pod: node-denied.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT010",
+    "root_cause_label": "permission_denied",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "fatal_exception"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (node-denied); the uncaught fatal error ends the log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft010",
+    "real-recording",
+    "node"
+  ]
+}

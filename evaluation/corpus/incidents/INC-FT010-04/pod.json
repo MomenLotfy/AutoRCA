@@ -1,0 +1,184 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "creationTimestamp": "2026-12-30T01:06:40Z",
+    "name": "java-denied",
+    "namespace": "default",
+    "resourceVersion": "1360",
+    "uid": "ca76ab46-29be-4fa9-b46d-165472927aa7"
+  },
+  "spec": {
+    "containers": [
+      {
+        "image": "eclipse-temurin:21-jdk-alpine",
+        "imagePullPolicy": "IfNotPresent",
+        "name": "app",
+        "resources": {},
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File",
+        "volumeMounts": [
+          {
+            "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+            "name": "kube-api-access-bnmbs",
+            "readOnly": true
+          }
+        ]
+      }
+    ],
+    "dnsPolicy": "ClusterFirst",
+    "enableServiceLinks": true,
+    "nodeName": "autorca-lab-control-plane",
+    "preemptionPolicy": "PreemptLowerPriority",
+    "priority": 0,
+    "restartPolicy": "Always",
+    "schedulerName": "default-scheduler",
+    "securityContext": {
+      "runAsUser": 1000
+    },
+    "serviceAccount": "default",
+    "serviceAccountName": "default",
+    "terminationGracePeriodSeconds": 30,
+    "tolerations": [
+      {
+        "effect": "NoExecute",
+        "key": "node.kubernetes.io/not-ready",
+        "operator": "Exists",
+        "tolerationSeconds": 300
+      },
+      {
+        "effect": "NoExecute",
+        "key": "node.kubernetes.io/unreachable",
+        "operator": "Exists",
+        "tolerationSeconds": 300
+      }
+    ],
+    "volumes": [
+      {
+        "name": "kube-api-access-bnmbs",
+        "projected": {
+          "defaultMode": 420,
+          "sources": [
+            {
+              "serviceAccountToken": {
+                "expirationSeconds": 3607,
+                "path": "token"
+              }
+            },
+            {
+              "configMap": {
+                "items": [
+                  {
+                    "key": "ca.crt",
+                    "path": "ca.crt"
+                  }
+                ],
+                "name": "kube-root-ca.crt"
+              }
+            },
+            {
+              "downwardAPI": {
+                "items": [
+                  {
+                    "fieldRef": {
+                      "apiVersion": "v1",
+                      "fieldPath": "metadata.namespace"
+                    },
+                    "path": "namespace"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-30T01:09:43Z",
+        "status": "True",
+        "type": "PodReadyToStartContainers"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-30T01:06:40Z",
+        "status": "True",
+        "type": "Initialized"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-30T01:12:25Z",
+        "message": "containers with unready status: [app]",
+        "reason": "ContainersNotReady",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-30T01:12:25Z",
+        "message": "containers with unready status: [app]",
+        "reason": "ContainersNotReady",
+        "status": "False",
+        "type": "ContainersReady"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-30T01:06:40Z",
+        "status": "True",
+        "type": "PodScheduled"
+      }
+    ],
+    "containerStatuses": [
+      {
+        "containerID": "containerd://d2526d3fb6612c78bb1df6acb03d60188bd391117996be175336b3ff5b9dca3e",
+        "image": "docker.io/library/eclipse-temurin:21-jdk-alpine",
+        "imageID": "docker.io/library/eclipse-temurin@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13",
+        "lastState": {
+          "terminated": {
+            "containerID": "containerd://d2526d3fb6612c78bb1df6acb03d60188bd391117996be175336b3ff5b9dca3e",
+            "exitCode": 1,
+            "finishedAt": "2026-12-30T01:12:23Z",
+            "reason": "Error",
+            "startedAt": "2026-12-30T01:11:46Z"
+          }
+        },
+        "name": "app",
+        "ready": false,
+        "restartCount": 4,
+        "started": false,
+        "state": {
+          "waiting": {
+            "message": "back-off 1m20s restarting failed container=app pod=java-denied_default(ca76ab46-29be-4fa9-b46d-165472927aa7)",
+            "reason": "CrashLoopBackOff"
+          }
+        },
+        "volumeMounts": [
+          {
+            "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+            "name": "kube-api-access-bnmbs",
+            "readOnly": true,
+            "recursiveReadOnly": "Disabled"
+          }
+        ]
+      }
+    ],
+    "hostIP": "172.19.0.3",
+    "hostIPs": [
+      {
+        "ip": "172.19.0.3"
+      }
+    ],
+    "phase": "Running",
+    "podIP": "10.244.0.13",
+    "podIPs": [
+      {
+        "ip": "10.244.0.13"
+      }
+    ],
+    "qosClass": "BestEffort",
+    "startTime": "2026-12-30T01:06:40Z"
+  }
+}

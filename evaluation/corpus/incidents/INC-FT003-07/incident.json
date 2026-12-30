@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT003-07",
+  "description": "Recorded kind pod: go-port.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT003",
+    "root_cause_label": "port_conflict",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "address_in_use_error"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (go-port); the uncaught fatal error ends the log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft003",
+    "real-recording",
+    "go"
+  ]
+}

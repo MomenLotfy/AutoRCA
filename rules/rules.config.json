@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v7",
+  "config_id": "rules-config-v8",
 
   "classification_rules": [
     {
@@ -53,7 +53,9 @@
       "id": "CR005",
       "observation_kind": "address_in_use_error",
       "source": "docker_output",
-      "conditions": [],
+      "conditions": [
+        { "field": "data.pod_crash_required", "matches": "^false$" }
+      ],
       "produces_failure_type_id": "FT003",
       "classification_method": "rule",
       "description": "أي رسالة EADDRINUSE / Address already in use تُصنَّف مباشرة كدليل على تعارض منفذ."
@@ -204,6 +206,53 @@
   "produces_failure_type_id": "FT015",
   "classification_method": "rule",
   "description": "No node can run the pod."
+},
+{
+  "id": "CR018",
+  "observation_kind": "module_not_found_error",
+  "source": "docker_output",
+  "conditions": [
+    { "field": "data.crash_proven", "matches": "^true$" }
+  ],
+  "produces_failure_type_id": "FT002",
+  "classification_method": "rule",
+  "description": "Uncaught Node/Java missing-module error ending the container log, with the crashed pod as proof."
+},
+{
+  "id": "CR019",
+  "observation_kind": "fatal_exception",
+  "source": "docker_output",
+  "conditions": [
+    { "field": "data.exception", "matches": "^ConnectionRefusedError$" },
+    { "field": "data.crash_proven", "matches": "^true$" }
+  ],
+  "produces_failure_type_id": "FT009",
+  "classification_method": "rule",
+  "description": "Uncaught Node/Java/Go connection-refused error ending the container log, with the crashed pod as proof. Why the other side refused is not known."
+},
+{
+  "id": "CR020",
+  "observation_kind": "fatal_exception",
+  "source": "docker_output",
+  "conditions": [
+    { "field": "data.exception", "matches": "^PermissionError$" },
+    { "field": "data.crash_proven", "matches": "^true$" }
+  ],
+  "produces_failure_type_id": "FT010",
+  "classification_method": "rule",
+  "description": "Uncaught Node/Java/Go permission error ending the container log, with the crashed pod as proof."
+},
+{
+  "id": "CR021",
+  "observation_kind": "address_in_use_error",
+  "source": "docker_output",
+  "conditions": [
+    { "field": "data.pod_crash_required", "matches": "^true$" },
+    { "field": "data.crash_proven", "matches": "^true$" }
+  ],
+  "produces_failure_type_id": "FT003",
+  "classification_method": "rule",
+  "description": "Uncaught Java/Go bind error ending the container log, with the crashed pod as proof."
 }
   ],
 
@@ -241,7 +290,11 @@
       "CR014": 0.35,
       "CR015": 0.35,
       "CR016": 0.35,
-      "CR017": 0.35
+      "CR017": 0.35,
+      "CR018": 0.35,
+      "CR019": 0.35,
+      "CR020": 0.35,
+      "CR021": 0.35
     }
   },
 

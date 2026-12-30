@@ -1,0 +1,5 @@
+panic: listen tcp :8000: bind: address already in use
+
+goroutine 1 [running]:
+main.main()
+	/tmp/main.go:4 +0x65
