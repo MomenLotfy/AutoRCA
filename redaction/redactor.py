@@ -80,8 +80,17 @@ class Redactor:
             current, hits = scanner.apply(current)
             if hits:
                 counts[scanner.name] = counts.get(scanner.name, 0) + hits
+        lowered = None
         for rule in self._rules:
-            current = self._apply_rule(rule, current, counts)
+            may_match, lowered = self._prefilter_may_match(
+                rule, current, lowered
+            )
+            if not may_match:
+                continue
+            updated = self._apply_rule(rule, current, counts)
+            if updated != current:
+                lowered = None
+            current = updated
         return RedactionReport(text=current, counts={k: v for k, v in counts.items() if v})
 
     def redact_text(self, text: Any) -> str:
@@ -102,6 +111,26 @@ class Redactor:
         if isinstance(value, tuple):
             return tuple(self.redact_structure(item) for item in value)
         return value
+
+    @staticmethod
+    def _prefilter_may_match(rule, text, lowered):
+        """(may_match, lowered_cache). False only when proven no-match.
+
+        Exact-case literals are searched in the text itself.
+        Case-insensitive literals (declared lowercase) search a lazily
+        computed lowered copy, and may skip only when the text is
+        ASCII: Python (?i) folds some non-ASCII codepoints (e.g.
+        long-s matches "s"), so non-ASCII text always full-scans.
+        """
+        if not rule.prefilter:
+            return True, lowered
+        if not rule.prefilter_case_insensitive:
+            return any(lit in text for lit in rule.prefilter), lowered
+        if not text.isascii():
+            return True, lowered
+        if lowered is None:
+            lowered = text.lower()
+        return any(lit in lowered for lit in rule.prefilter), lowered
 
     def _apply_rule(self, rule: RedactionRule, text: str, counts: Dict[str, int]) -> str:
         def _substitute(match: "Any") -> str:
