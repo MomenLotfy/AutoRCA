@@ -67,3 +67,17 @@ jobs:
           out=$(docker run --rm --network none -v "$PWD/evaluation/corpus/incidents/INC-FT015-01:/data:ro" autorca analyze --k8s-pod pod.json --format json)
           echo "$out"
           echo "$out" | grep -q '"label": "unschedulable_pod"'
+      - name: Image contents, version and web refusal
+        run: |
+          docker run --rm --network none autorca --version | grep -qx "autorca 0.2.0"
+          docker run --rm --network none --entrypoint python autorca -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('pytest') is None else 1)"
+          docker run --rm --network none --entrypoint sh autorca -c "test ! -e /app/tests && test ! -e /app/lab && test ! -e /app/.env && test ! -e /app/api && test ! -e /app/persistence && ! command -v kubectl >/dev/null"
+          docker run --rm --network none --entrypoint sh autorca -c 'test "$(id -u)" = 10001'
+          if docker run --rm --network none --entrypoint python autorca /app/web_app.py; then echo "web started without roots/token"; exit 1; fi
+      - name: Web mode smoke
+        run: |
+          docker run -d --name autorca-web -p 127.0.0.1:5000:5000 -e AUTORCA_WEB_HOST=0.0.0.0 -e AUTORCA_ALLOWED_ROOTS=/data -e AUTORCA_WEB_TOKEN=ci-smoke-token -v "$PWD/evaluation/corpus/incidents/INC-FT015-01:/data:ro" --entrypoint python autorca /app/web_app.py
+          for i in $(seq 1 30); do curl -fsS -H "X-AutoRCA-Token: ci-smoke-token" http://127.0.0.1:5000/ >/dev/null && break; sleep 1; done
+          curl -fsS -H "X-AutoRCA-Token: ci-smoke-token" http://127.0.0.1:5000/ >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/history)" = 401
+          docker rm -f autorca-web

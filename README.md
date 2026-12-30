@@ -250,6 +250,26 @@ docker build -t autorca .
 docker run --rm --network none -v "$PWD:/data:ro" autorca analyze --k8s-pod pod.json
 ~~~
 
+نفس الصورة بتشغّل الويب بتجاوز الـ entrypoint. التوكن والجذور
+المسموحة إلزاميين زي التثبيت المحلي بالظبط، والصورة مفيهاش قيم
+افتراضية لأي واحد فيهم، والخادم بيرفض البدء من غيرهم. مفيش
+kubectl في الصورة بقرار مقصود: الجمع الحي محتاج بيانات اعتماد
+الـ cluster، ومكانها التثبيت المحلي مش الصورة.
+
+    docker run --rm -p 127.0.0.1:5000:5000 \
+      -e AUTORCA_WEB_HOST=0.0.0.0 \
+      -e AUTORCA_ALLOWED_ROOTS=/data \
+      -e AUTORCA_WEB_TOKEN_FILE=/run/secrets/autorca_token \
+      -v "$PWD/evidence:/data:ro" \
+      -v "$PWD/autorca_token:/run/secrets/autorca_token:ro" \
+      --entrypoint python autorca /app/web_app.py
+
+انشر البورت على loopback بس إلا لو فيه proxy بيقدّم TLS قدامها.
+التاريخ الاختياري: ضيف AUTORCA_HISTORY_DIR=/history و named volume
+على /history؛ الصورة مجهزاه بملكية uid 10001 وصلاحية 0700، وأي
+bind mount لازم يكون كده أصلًا وإلا التاريخ هيترفض من غير ما
+التشخيص يضيع.
+
 ## تحليل pod بأمر واحد
 
 ~~~bash
