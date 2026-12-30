@@ -20,6 +20,9 @@ tests/test_access_boundary.py
     ممنوع يتغير في Sprint 5 (المواصفات §5.2)، فبيتسجل كاستثناء معروف بدل
     ما يتعدل.
   * real_scenarios.py — سيناريوهات اختبار بتشغّل تطبيقات حقيقية.
+  * lab/perf_measure.py — قياسات أداء بيشغّلها المالك فقط (Wave 5b):
+    بيقرأ الـcorpus والريبو، وبيكتب ملفات مؤقتة فقط، من غير شبكة
+    ومن غير LLM.
 -----------------------------------------------------------------------------
 """
 
@@ -47,6 +50,7 @@ ALLOWED_FILES = {
     "web/history.py": "opt-in redacted investigation history store only (Wave 4c): append/read/prune its own JSONL under AUTORCA_HISTORY_DIR, 0600",
     "pipeline.py": "قراءة ملفات الإعداد الثابتة — ممنوع يتغير (§5.2)",
     "real_scenarios.py": "سجل السيناريوهات: subprocess لتشغيل تطبيقات الاختبار",
+    "lab/perf_measure.py": "owner-run performance measurement only (Wave 5b): reads corpus/repo, writes temp files only, no network/LLM",
 }
 
 FORBIDDEN_IMPORTS = {"access", "os", "pathlib", "subprocess"}
