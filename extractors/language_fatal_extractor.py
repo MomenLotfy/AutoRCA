@@ -35,7 +35,9 @@ _NODE_VERSION = re.compile(r"^Node\.js v\d+\.\d+\.\d+$")
 _JAVA_ERROR = re.compile(
     r'^Exception in thread "[^"]+" (?P<exception>java\.lang\.ClassNotFoundException'
     r"|java\.lang\.NoClassDefFoundError|java\.net\.BindException"
-    r"|java\.net\.ConnectException|java\.io\.FileNotFoundException): (?P<detail>.+)$"
+    r"|java\.net\.ConnectException|java\.io\.FileNotFoundException"
+    r"|java\.lang\.IllegalStateException"
+    r"|java\.lang\.IllegalArgumentException): (?P<detail>.+)$"
 )
 _JAVA_TAIL_LINE = re.compile(
     r"^(?:\s+at \S+\(.*\)|Caused by: .+|\s+\.\.\. \d+ more)$"
@@ -55,14 +57,56 @@ _GO_LOG_REFUSED = re.compile(
     r": connect: connection refused$"
 )
 
+# Explicit missing-env wording only: the message must say a required
+# environment variable is missing/not set AND name it. Ambiguous crashes
+# (NullPointerException, TypeError on undefined, panic on empty/nil) carry
+# no such message and never match. Only the variable NAME is captured;
+# a value is never read or stored.
+_ENV_NAME = r"['`\"]?([A-Z][A-Z0-9_]{1,63})['`\"]?"
+_ENV_MESSAGE_PATTERNS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"^missing required environment variable[: ]\s*" + _ENV_NAME + r"\.?$",
+    r"^missing environment variable[: ]\s*" + _ENV_NAME + r"\.?$",
+    r"^missing required env var[: ]\s*" + _ENV_NAME + r"\.?$",
+    r"^required environment variable " + _ENV_NAME +
+    r" (?:is )?(?:not set|missing|unset)\.?$",
+    r"^environment variable " + _ENV_NAME +
+    r" is required but (?:is )?not set\.?$",
+))
+_NODE_ENV_ERROR = re.compile(r"^Error: (?P<detail>.+)$")
+_GO_PANIC_DETAIL = re.compile(r"^panic: (?P<detail>.+)$")
+_GO_LOG_DETAIL = re.compile(
+    r"^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} (?P<detail>.+)$")
+
+
+def _env_variable(message: str) -> Optional[str]:
+    for pattern in _ENV_MESSAGE_PATTERNS:
+        match = pattern.match(message.strip())
+        if match:
+            return match.group(1)
+    return None
+
+
+def _env_data(variable: str, language: str, exit_code: str) -> dict:
+    # Deliberately no context_kind: CR006 (docker_output key_error) requires
+    # context_kind production/test_failed and must not fire without pod
+    # proof. CR022 classifies this evidence only when crash_proven is true.
+    return {"variable": variable, "lookup_kind": "env_lookup",
+            "lookup_evidence": "explicit_missing_env_message",
+            "language": language, "error_code": "missing_required_env",
+            "crash_proven": "false", "fatal_exit_code": exit_code}
+
 # (kind, data) for one validated fatal block.
 _Candidate = Tuple[str, dict, int, str]
 
 
 def _node_candidate(lines: List[str], index: int) -> Optional[_Candidate]:
     match = _NODE_ERROR.match(lines[index])
+    env_variable = None
     if not match:
-        return None
+        env_match = _NODE_ENV_ERROR.match(lines[index])
+        env_variable = _env_variable(env_match["detail"]) if env_match else None
+        if not env_variable:
+            return None
     tail = lines[index + 1:]
     while tail and not tail[-1].strip():
         tail.pop()
@@ -72,6 +116,9 @@ def _node_candidate(lines: List[str], index: int) -> Optional[_Candidate]:
         return None
     if not all(_NODE_TAIL_LINE.match(line) for line in tail[:-1]):
         return None
+    if env_variable:
+        return ("key_error", _env_data(env_variable, "node", "1"),
+                index + 1, lines[index])
     if match["module"]:
         kind, code = "module_not_found_error", "MODULE_NOT_FOUND"
         data = {"module": match["module"]}
@@ -109,6 +156,18 @@ def _java_candidate(lines: List[str], index: int) -> Optional[_Candidate]:
             return None
         kind = "fatal_exception"
         data = {"exception": "ConnectionRefusedError"}
+    elif simple in ("IllegalStateException", "IllegalArgumentException"):
+        variable = _env_variable(detail)
+        if not variable:
+            return None
+        kind = "key_error"
+        data = _env_data(variable, "java", "1")
+        tail = [line for line in lines[index + 1:] if line.strip()]
+        if not tail or not any(line.lstrip().startswith("at ") for line in tail):
+            return None
+        if not all(_JAVA_TAIL_LINE.match(line) for line in tail):
+            return None
+        return kind, data, index + 1, lines[index]
     else:  # FileNotFoundException is permission only with this exact suffix.
         if not detail.endswith(" (Permission denied)"):
             return None
@@ -149,20 +208,37 @@ def _go_candidate(lines: List[str], index: int) -> Optional[_Candidate]:
                     "target": match["target"], "error_code": "connection_refused"}
         data.update(language="go", crash_proven="false", fatal_exit_code="2")
         return kind, data, index + 1, lines[index]
+    panic_match = _GO_PANIC_DETAIL.match(lines[index])
+    if panic_match:
+        variable = _env_variable(panic_match["detail"])
+        if variable:
+            tail = lines[index + 1:]
+            if not any(line.startswith("goroutine ") for line in tail):
+                return None
+            if not all(_GO_STACK_LINE.match(line) for line in tail):
+                return None
+            return ("key_error", _env_data(variable, "go", "2"),
+                    index + 1, lines[index])
     match = _GO_LOG_REFUSED.match(lines[index])
     if match and all(not line.strip() for line in lines[index + 1:]):
         data = {"exception": "ConnectionRefusedError", "target": match["target"],
                 "language": "go", "error_code": "connection_refused",
                 "crash_proven": "false", "fatal_exit_code": "1"}
         return "fatal_exception", data, index + 1, lines[index]
+    log_match = _GO_LOG_DETAIL.match(lines[index])
+    if log_match and all(not line.strip() for line in lines[index + 1:]):
+        variable = _env_variable(log_match["detail"])
+        if variable:
+            return ("key_error", _env_data(variable, "go", "1"),
+                    index + 1, lines[index])
     return None
 
 
 @registry.register(ExtractorMetadata(
-    extractor_id="language_fatal_docker_extractor", version="1.0.0",
+    extractor_id="language_fatal_docker_extractor", version="1.1.0",
     source="docker_output",
     produces_kinds=("module_not_found_error", "address_in_use_error",
-                    "fatal_exception"),
+                    "fatal_exception", "key_error"),
     description="Uncaught Node/Java/Go fatal errors ending a container log; "
                 "diagnosis still requires the crashed pod as proof."))
 class LanguageFatalDockerExtractor(BaseExtractor):

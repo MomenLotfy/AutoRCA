@@ -1,12 +1,12 @@
 {
   "corpus": {
     "expected_abstain": 20,
-    "expected_diagnose": 40,
-    "incidents": 60
+    "expected_diagnose": 43,
+    "incidents": 63
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v8",
+    "rules_config_id": "rules-config-v9",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
@@ -692,6 +692,204 @@
             "failure_type_id": "FT001",
             "raw_reference": "KeyError: 'DATABASE_URL'",
             "source": "traceback"
+          }
+        ],
+        "failure_type_id": "FT001",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT001",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_environment_variable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT001-10",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR022",
+          "data": {
+            "context_kind": "production",
+            "crash_proven": "true",
+            "error_code": "missing_required_env",
+            "fatal_exit_code": "1",
+            "language": "node",
+            "lookup_evidence": "explicit_missing_env_message",
+            "lookup_kind": "env_lookup",
+            "variable": "DATABASE_URL"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT001",
+          "raw_reference": "Error: Missing required environment variable: DATABASE_URL",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft001",
+        "real-recording",
+        "node"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR022",
+            "data": {
+              "context_kind": "production",
+              "crash_proven": "true",
+              "error_code": "missing_required_env",
+              "fatal_exit_code": "1",
+              "language": "node",
+              "lookup_evidence": "explicit_missing_env_message",
+              "lookup_kind": "env_lookup",
+              "variable": "DATABASE_URL"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT001",
+            "raw_reference": "Error: Missing required environment variable: DATABASE_URL",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT001",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT001",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_environment_variable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT001-11",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR022",
+          "data": {
+            "context_kind": "production",
+            "crash_proven": "true",
+            "error_code": "missing_required_env",
+            "fatal_exit_code": "1",
+            "language": "java",
+            "lookup_evidence": "explicit_missing_env_message",
+            "lookup_kind": "env_lookup",
+            "variable": "DATABASE_URL"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT001",
+          "raw_reference": "Exception in thread \"main\" java.lang.IllegalStateException: Missing required environment variable: DATABASE_URL",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft001",
+        "real-recording",
+        "java"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR022",
+            "data": {
+              "context_kind": "production",
+              "crash_proven": "true",
+              "error_code": "missing_required_env",
+              "fatal_exit_code": "1",
+              "language": "java",
+              "lookup_evidence": "explicit_missing_env_message",
+              "lookup_kind": "env_lookup",
+              "variable": "DATABASE_URL"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT001",
+            "raw_reference": "Exception in thread \"main\" java.lang.IllegalStateException: Missing required environment variable: DATABASE_URL",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT001",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT001",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "missing_environment_variable",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT001",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "missing_environment_variable",
+      "explanation": "النظام اختار FT001 (missing_environment_variable) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT001-12",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR022",
+          "data": {
+            "context_kind": "production",
+            "crash_proven": "true",
+            "error_code": "missing_required_env",
+            "fatal_exit_code": "1",
+            "language": "go",
+            "lookup_evidence": "explicit_missing_env_message",
+            "lookup_kind": "env_lookup",
+            "variable": "DATABASE_URL"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT001",
+          "raw_reference": "2026/12/30 02:13:06 missing required environment variable: DATABASE_URL",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft001",
+        "real-recording",
+        "go"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR022",
+            "data": {
+              "context_kind": "production",
+              "crash_proven": "true",
+              "error_code": "missing_required_env",
+              "fatal_exit_code": "1",
+              "language": "go",
+              "lookup_evidence": "explicit_missing_env_message",
+              "lookup_kind": "env_lookup",
+              "variable": "DATABASE_URL"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT001",
+            "raw_reference": "2026/12/30 02:13:06 missing required environment variable: DATABASE_URL",
+            "source": "docker_output"
           }
         ],
         "failure_type_id": "FT001",
@@ -2731,7 +2929,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.4333,
+    "abstention_rate": 0.4127,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -2783,9 +2981,9 @@
       },
       "ft001": {
         "correct_abstention": 0,
-        "correct_diagnosis": 4,
+        "correct_diagnosis": 7,
         "false_diagnosis": 0,
-        "incidents": 9,
+        "incidents": 12,
         "incorrect_abstention": 5,
         "wrong_type": 0
       },
@@ -2911,17 +3109,17 @@
       },
       "go": {
         "correct_abstention": 0,
-        "correct_diagnosis": 3,
+        "correct_diagnosis": 4,
         "false_diagnosis": 0,
-        "incidents": 3,
+        "incidents": 4,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
       "java": {
         "correct_abstention": 0,
-        "correct_diagnosis": 4,
+        "correct_diagnosis": 5,
         "false_diagnosis": 0,
-        "incidents": 4,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2951,9 +3149,9 @@
       },
       "node": {
         "correct_abstention": 0,
-        "correct_diagnosis": 6,
+        "correct_diagnosis": 7,
         "false_diagnosis": 0,
-        "incidents": 6,
+        "incidents": 7,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2983,9 +3181,9 @@
       },
       "real-recording": {
         "correct_abstention": 5,
-        "correct_diagnosis": 22,
+        "correct_diagnosis": 25,
         "false_diagnosis": 0,
-        "incidents": 27,
+        "incidents": 30,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -2999,9 +3197,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 34,
+        "correct_diagnosis": 37,
         "false_diagnosis": 0,
-        "incidents": 40,
+        "incidents": 43,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -3040,7 +3238,7 @@
     },
     "classification_counts": {
       "correct_abstention": 20,
-      "correct_diagnosis": 34,
+      "correct_diagnosis": 37,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -3048,8 +3246,8 @@
     "confidence_calibration": {
       "0.55": {
         "accuracy": 1.0,
-        "correct": 9,
-        "diagnoses": 9,
+        "correct": 12,
+        "diagnoses": 12,
         "incorrect": 0
       },
       "0.60": {
@@ -3087,7 +3285,7 @@
         "NOT_DIAGNOSED": 20
       },
       "FT001": {
-        "FT001": 4,
+        "FT001": 7,
         "FT002": 0,
         "FT003": 0,
         "FT007": 0,
@@ -3242,23 +3440,23 @@
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.15,
+    "decision_error_rate": 0.1395,
     "expected_abstain": 20,
-    "expected_diagnose": 40,
+    "expected_diagnose": 43,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.15,
-    "macro_f1_supported": 0.959,
+    "incorrect_abstention_rate": 0.1395,
+    "macro_f1_supported": 0.97,
     "per_type": {
       "FT001": {
-        "f1": 0.6153,
+        "f1": 0.7368,
         "failure_type_id": "FT001",
         "false_negatives": 5,
         "false_positives": 0,
         "precision": 1.0,
-        "predicted": 4,
-        "recall": 0.4444,
-        "support": 9,
-        "true_positives": 4
+        "predicted": 7,
+        "recall": 0.5833,
+        "support": 12,
+        "true_positives": 7
       },
       "FT002": {
         "f1": 0.9333,
@@ -3371,7 +3569,7 @@
         "true_positives": 1
       }
     },
-    "total_incidents": 60
+    "total_incidents": 63
   },
   "schema_version": 1
 }

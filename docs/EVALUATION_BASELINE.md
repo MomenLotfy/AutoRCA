@@ -323,3 +323,14 @@ KeyError: 'PORT'
 - Old sha256: `a0e91f1236977c10bb80996380e2124033d5aa608ed6613f97c85edad11b93cb`, archived in
   `docs/baseline-archive/evaluation-baseline-before-language-logs.json`.
 - New sha256: `b6afaf62a95f46803fdac8a17ca90d77102a51a2664a47a8bd6e4f477e563e0c`.
+
+## Baseline transition: Node/Java/Go missing env (rules-config-v9)
+
+- Added INC-FT001-10/11/12, recorded on kind by `lab/k8s_lang.sh`.
+  Corpus 60 -> 63 incidents.
+- Earlier incident outcomes are unchanged.
+- Correct diagnosis 34 -> 37; incorrect abstention rate 0.15 -> 0.1395;
+  FT001 recall 0.4444 -> 0.5833; false diagnosis unchanged at zero.
+- Old sha256: `b6afaf62a95f46803fdac8a17ca90d77102a51a2664a47a8bd6e4f477e563e0c`, archived in
+  `docs/baseline-archive/evaluation-baseline-before-language-missing-env.json`.
+- New sha256: `8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259`.

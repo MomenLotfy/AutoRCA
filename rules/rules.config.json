@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v8",
+  "config_id": "rules-config-v9",
 
   "classification_rules": [
     {
@@ -59,6 +59,18 @@
       "produces_failure_type_id": "FT003",
       "classification_method": "rule",
       "description": "أي رسالة EADDRINUSE / Address already in use تُصنَّف مباشرة كدليل على تعارض منفذ."
+    },
+    {
+      "id": "CR022",
+      "observation_kind": "key_error",
+      "source": "docker_output",
+      "conditions": [
+        { "field": "data.lookup_kind", "matches": "^env_lookup$" },
+        { "field": "data.crash_proven", "matches": "^true$" }
+      ],
+      "produces_failure_type_id": "FT001",
+      "classification_method": "rule",
+      "description": "Explicit missing required environment variable message ending a Node/Java/Go container log, with the crashed pod as proof. Ambiguous crashes without the explicit message never produce this evidence."
     },
     {
       "id": "CR006",
@@ -294,7 +306,8 @@
       "CR018": 0.35,
       "CR019": 0.35,
       "CR020": 0.35,
-      "CR021": 0.35
+      "CR021": 0.35,
+      "CR022": 0.35
     }
   },
 

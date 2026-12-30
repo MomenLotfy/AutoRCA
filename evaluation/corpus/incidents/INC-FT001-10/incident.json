@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT001-10",
+  "description": "Recorded kind pod: node-env.",
+  "environment": "local",
+  "sources": {
+    "k8s_pod": "pod.json",
+    "docker_output": "previous.log"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT001",
+    "root_cause_label": "missing_environment_variable",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "key_error"
+      }
+    ]
+  },
+  "rationale": "Recorded on the kind lab cluster by lab/k8s_lang.sh (node-env); the explicit missing required environment variable message ends the log and the pod crashed with it.",
+  "tags": [
+    "supported",
+    "ft001",
+    "real-recording",
+    "node"
+  ]
+}

@@ -73,7 +73,14 @@ def correlate_fatal_exception(observations):
     if len(ended) != 1 or ended[0].data["reason"] != "Error":
         return list(observations)
     exit_code = ended[0].data["exit_code"]
-    return [replace(o, data={**o.data, "crash_proven": "true"})
+    def proven(o):
+        data = {**o.data, "crash_proven": "true"}
+        if o.kind == "key_error":
+            # ADR 0017 precedent: the crashed pod is the proven context
+            # RC_missing_env sufficiency requires.
+            data["context_kind"] = "production"
+        return replace(o, data=data)
+    return [proven(o)
             if o.data.get("crash_proven") == "false"
             and exit_code == str(o.data.get("fatal_exit_code", "1")) else o
             for o in observations]

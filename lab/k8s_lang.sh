@@ -28,13 +28,16 @@ items = [
     pod("node-port", {}, node("const n=require('net'); n.createServer().listen(8000, () => n.createServer().listen(8000))")),
     pod("node-refused", {}, node("require('net').connect(5432, '127.0.0.1')")),
     pod("node-denied", user, node("require('fs').writeFileSync('/etc/autorca', 'x')")),
+    pod("node-env", {}, node("if (!process.env.DATABASE_URL) throw new Error('Missing required environment variable: DATABASE_URL')")),
     pod("java-dep", {}, java('Class.forName("org.postgresql.Driver");')),
     pod("java-port", {}, java("new ServerSocket(8000); new ServerSocket(8000);")),
     pod("java-refused", {}, java('new Socket("127.0.0.1", 5432);')),
     pod("java-denied", user, java('new FileOutputStream("/etc/autorca");')),
+    pod("java-env", {}, java('if (System.getenv("DATABASE_URL") == null) throw new IllegalStateException("Missing required environment variable: DATABASE_URL");')),
     pod("go-port", {}, go(["net"], 'net.Listen("tcp", ":8000"); if _, e := net.Listen("tcp", ":8000"); e != nil { panic(e) }')),
     pod("go-refused", {}, go(["log", "net"], 'if _, e := net.Dial("tcp", "127.0.0.1:5432"); e != nil { log.Fatal(e) }')),
     pod("go-denied", user, go(["os"], 'if _, e := os.Create("/etc/autorca"); e != nil { panic(e) }')),
+    pod("go-env", {}, go(["log", "os"], 'if os.Getenv("DATABASE_URL") == "" { log.Fatalf("missing required environment variable: DATABASE_URL") }')),
 ]
 print(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
 PY
@@ -63,6 +66,7 @@ for lang in node java go; do
   score $lang-port port_conflict
   score $lang-refused dependency_unreachable
   score $lang-denied permission_denied
+  score $lang-env missing_environment_variable
 done
 cd ~/autorca-recordings && rm -f ~/autorca-lang.zip && zip -qr ~/autorca-lang.zip lang && ls -lh ~/autorca-lang.zip
 echo "ALL DONE"
