@@ -399,6 +399,49 @@ def resolve_commit_field(payload: dict) -> Optional[str]:
         raise AnalysisRequestError(str(exc)) from exc
 
 
+# Wave 4a: every file-evidence field the web API accepts, mapped to its
+# engine source. All of them are server paths read through the same
+# _read_source / AccessPolicy path; test_output is deliberately absent
+# (no extractor registers for it, so a field would be dishonest support).
+SOURCE_FIELDS = (
+    ("traceback", "traceback"),
+    ("docker_log", "docker_output"),
+    ("ci_log", "ci_log"),
+    ("k8s_pod", "k8s_pod"),
+    ("k8s_events", "k8s_events"),
+    ("docker_events", "docker_events"),
+    ("kernel_log", "kernel_log"),
+)
+
+
+def resolve_path_field(payload: dict, field: str) -> str:
+    """Strict path-field contract, mirroring resolve_commit_field:
+
+    absent / null / empty string -> "" (not supplied); a string -> stripped;
+    any other type -> AnalysisRequestError (400). No implicit str() coercion.
+    """
+    raw = payload.get(field)
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise AnalysisRequestError(
+            f"The {field} field must be a string path, not {type(raw).__name__}."
+        )
+    return raw.strip()
+
+
+def resolve_text_field(payload: dict, field: str) -> str:
+    """Strict typing for repo/environment/full_name: string or absent/null."""
+    raw = payload.get(field)
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise AnalysisRequestError(
+            f"The {field} field must be a string, not {type(raw).__name__}."
+        )
+    return raw.strip()
+
+
 def analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
@@ -418,18 +461,47 @@ def _analyze_incident(
 ) -> dict:
     settings = settings or AutoRCAHandler.settings
 
-    repo = str(payload.get("repo", "")).strip()
-    environment = str(payload.get("environment", "")).strip()
-    if not repo:
-        raise AnalysisRequestError("A real Git repository path is required.")
+    repo = resolve_text_field(payload, "repo")
+    environment = resolve_text_field(payload, "environment")
+    resolve_text_field(payload, "full_name")  # strict typing; value read later
+    no_diff = payload.get("no_diff", False)
+    if not isinstance(no_diff, bool):
+        raise AnalysisRequestError(
+            f"The no_diff field must be a boolean, not {type(no_diff).__name__}."
+        )
+    source_paths = {field: resolve_path_field(payload, field)
+                    for field, _ in SOURCE_FIELDS}
+    if not repo and not any(source_paths.values()):
+        raise AnalysisRequestError(
+            "No incident data collected. Provide a real Git repository path "
+            "or evidence file paths (traceback, logs, Kubernetes pod/events)."
+        )
     if environment not in {"local", "staging", "production"}:
         raise AnalysisRequestError("Environment must be local, staging, or production.")
 
     # قيمة الـ commit بتتحقق هنا قبل أي استخدام (حتى مع no_diff، لأنها
     # بتظهر في التقرير) — مدخل غير صالح بيرجع 400 برسالة واضحة، مش diff فاضي.
     commit_input = resolve_commit_field(payload)
+    if commit_input is not None and not repo:
+        raise AnalysisRequestError(
+            "The commit field requires a Git repository path; "
+            "leave it out when analyzing evidence files only."
+        )
 
     with _request_policy(settings) as policy:
+        if not repo:
+            # Wave 4a: evidence files only — no repo, no git diff. Every
+            # source still goes through the same AccessPolicy read path.
+            return _analyze_authorized(
+                payload=payload,
+                policy=policy,
+                repo="",
+                environment=environment,
+                commit_input=None,
+                repo_dir=None,
+                source_paths=source_paths,
+                deadline=deadline,
+            )
         # مسار المستودع بيتحوّل لكائن مفوّض واحد — مفيش مسار خام بيعدّي.
         repo_dir = policy.open_dir(repo)
         # الـfd بتاع الدليل المفوّض بيتقفل في كل المسارات — نجاح أو رفض.
@@ -441,6 +513,7 @@ def _analyze_incident(
                 environment=environment,
                 commit_input=commit_input,
                 repo_dir=repo_dir,
+                source_paths=source_paths,
                 deadline=deadline,
             )
         finally:
@@ -455,18 +528,21 @@ def _analyze_authorized(
     environment: str,
     commit_input: Optional[str],
     repo_dir,
+    source_paths: Optional[Dict[str, str]] = None,
     deadline: Optional[Deadline] = None,
 ) -> dict:
-    """جسم التحليل بعد ما المستودع بقى دليلًا مفوّضًا. الـfd مملوك للمستدعي."""
-    try:
-        git = GitCollector(repo_dir)
-    except GitCollectorError:
-        raise AnalysisRequestError(
-            "The repository path is not a readable Git repository."
-        ) from None
+    """جسم التحليل بعد تفويض المسارات. repo_dir=None يعني أدلة ملفات بس."""
+    git = None
+    if repo_dir is not None:
+        try:
+            git = GitCollector(repo_dir)
+        except GitCollectorError:
+            raise AnalysisRequestError(
+                "The repository path is not a readable Git repository."
+            ) from None
 
     sources: Dict[str, str] = {}
-    if not payload.get("no_diff", False):
+    if git is not None and not payload.get("no_diff", False):
         try:
             sources["git_diff"] = git.collect_diff(commit=commit_input, deadline=deadline)
         except GitRefValidationError as exc:
@@ -475,30 +551,33 @@ def _analyze_authorized(
             # A repository may have no commit yet; other real files can still be used.
             pass
 
-    source_fields = (
-        ("traceback", "traceback"),
-        ("docker_log", "docker_output"),
-        ("ci_log", "ci_log"),
-    )
-    for field, source_name in source_fields:
-        raw_path = str(payload.get(field, "")).strip()
+    if source_paths is None:
+        source_paths = {field: resolve_path_field(payload, field)
+                        for field, _ in SOURCE_FIELDS}
+    for field, source_name in SOURCE_FIELDS:
+        raw_path = source_paths.get(field, "")
         if not raw_path:
             continue
         sources[source_name] = _read_source(policy, raw_path)
 
     if not sources:
         raise AnalysisRequestError(
-            "No incident data collected. Provide a real traceback/log path or allow Git diff collection."
+            "No incident data collected. Provide a real Git repository path "
+            "or evidence file paths (traceback, logs, Kubernetes pod/events)."
         )
 
-    try:
-        commit_sha = commit_input or git.resolve_commit_sha(deadline=deadline)
-    except GitCollectorError:
-        commit_sha = "unknown"
-    try:
-        branch = git.resolve_branch()
-    except GitCollectorError:
-        branch = "unknown"
+    if git is None:
+        commit_sha = None
+        branch = None
+    else:
+        try:
+            commit_sha = commit_input or git.resolve_commit_sha(deadline=deadline)
+        except GitCollectorError:
+            commit_sha = "unknown"
+        try:
+            branch = git.resolve_branch()
+        except GitCollectorError:
+            branch = "unknown"
 
     pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
     result = pipeline.run(
@@ -510,9 +589,12 @@ def _analyze_authorized(
         "environment": environment,
         "commit_sha": commit_sha,
         "branch": branch,
-        "repository": str(payload.get("full_name", "")).strip() or Path(repo).name,
+        "repository": resolve_text_field(payload, "full_name")
+        or (Path(repo).name if repo else None),
         "root_cause": selected.label if selected else None,
         "confidence": pipeline.compute_confidence(selected.score) if selected else None,
+        # Wave 3 alignment: confidence is a rule weight, not a probability.
+        "confidence_kind": "rule_weight" if selected else None,
         "severity": (
             pipeline.resolve_severity(
                 selected.failure_type_id,
@@ -531,6 +613,7 @@ def _analyze_authorized(
                 "failure_type_id": hypothesis.failure_type_id,
                 "label": hypothesis.label,
                 "score": hypothesis.score,
+                "score_kind": "rule_weight",
                 "status": hypothesis.status,
             }
             for hypothesis in result.hypotheses
@@ -570,9 +653,9 @@ def _analyze_authorized(
         all_hypotheses=result.hypotheses,
         evidence_list=result.evidence_list,
         repository_context=RepositoryContext(
-            full_name=deterministic["repository"],
-            branch=branch,
-            commit_sha=commit_sha,
+            full_name=deterministic["repository"] or "unknown",
+            branch=branch or "unknown",
+            commit_sha=commit_sha or "unknown",
             environment=environment,
         ),
         diff_source=sources.get("git_diff"),

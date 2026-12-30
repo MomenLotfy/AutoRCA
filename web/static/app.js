@@ -9,7 +9,10 @@ const SOURCE_LABELS = {
   git_diff: "Git diff",
   docker_output: "Docker output",
   ci_log: "CI log",
-  test_output: "Test output",
+  k8s_pod: "Kubernetes pod",
+  k8s_events: "Kubernetes events",
+  docker_events: "Docker events",
+  kernel_log: "Kernel log",
 };
 
 // التوكن: من الـfragment (#t=...) عند فتح الرابط، وبعدها من sessionStorage.
@@ -113,7 +116,7 @@ function render(payload) {
   text("#footer-analysis-id", decision.analysis_id);
   text("#environment-badge", String(decision.environment || "—").toUpperCase());
   text("#root-cause", decision.root_cause ? humanize(decision.root_cause) : "No root cause above the threshold");
-  text("#confidence-value", confidence === null ? "—" : `${Math.round(confidence * 100)}%`);
+  text("#confidence-value", confidence === null ? "—" : confidence.toFixed(2));
   text("#severity", decision.severity ? String(decision.severity).toUpperCase() : "—");
   text("#commit-sha", decision.commit_sha ? String(decision.commit_sha).slice(0, 12) : "—");
   text("#repository", decision.repository);
