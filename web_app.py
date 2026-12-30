@@ -65,6 +65,7 @@ from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_structure, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from validation.final_rca_validator import FinalRCAValidationError
+from version import __version__
 from web.history import HistoryError, HistoryStore, is_valid_history_id
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -1044,7 +1045,7 @@ def _analyze_authorized(
 
 
 class AutoRCAHandler(BaseHTTPRequestHandler):
-    server_version = "AutoRCAWeb/1.2"
+    server_version = f"AutoRCAWeb/{__version__}"
     sys_version = ""
     settings: WebSettings = load_settings()
     limiter: RateLimiter = RateLimiter()

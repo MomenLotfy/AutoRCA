@@ -49,10 +49,11 @@ from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from reporting.incident_report_renderer import IncidentReportRenderer
 from reporting.json_report import build_json_report
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
+from version import __version__
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-VERSION = "0.1.0"
+VERSION = __version__
 
 # نفس سقوف المواصفات (§٣.٤): 8 MB افتراضيًا، و64 MB سقف صلب.
 DEFAULT_MAX_FILE_BYTES = 8 * 1024 * 1024
