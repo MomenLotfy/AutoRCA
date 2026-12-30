@@ -920,7 +920,10 @@ def test_a_sigterm_during_an_active_analysis(tmp_path):
         assert drain["cancel"] == "false"
         assert drain["exit_code"] == "0"
         assert drain["llm_socket"] == "not_claimed"
-        assert drain["subprocesses"] == "not_tracked"
+        # TD-011 closed: a clean drain killed nothing and the registry
+        # is provably empty.
+        assert drain["subprocesses"] == "none"
+        assert drain["n"] == "0"
     finally:
         stop.set()
         for holder in holders:
@@ -991,9 +994,11 @@ def test_b_grace_expiry_with_a_request_that_outlives_it(tmp_path):
         assert int(drain["active"]) >= 1, drain
         assert drain["cancel"] == "true", "expiry must activate cancellation"
         assert drain["exit_code"] == "1", "an expired drain is not a clean shutdown"
-        # no false claims about what was or was not cancelled
+        # no false claims about what was or was not cancelled; the
+        # registry proves no git subprocess was live to terminate
         assert drain["llm_socket"] == "not_claimed"
-        assert drain["subprocesses"] == "not_tracked"
+        assert drain["subprocesses"] == "terminated"
+        assert drain["n"] == "0"
 
         assert server.wait(timeout=40) == 1, "grace expiry exits non-zero"
     finally:
@@ -1032,7 +1037,9 @@ def test_c_second_sigterm_expedites_the_shutdown(tmp_path):
         assert expedited["cancel"] == "true"
         assert expedited["exit_code"] == "1"
         assert expedited["llm_socket"] == "not_claimed"
-        assert expedited["subprocesses"] == "not_tracked"
+        # termination runs in the close thread; its verified result is
+        # reported in the closed phase, not claimed here
+        assert expedited["subprocesses"] == "pending"
 
         assert server.wait(timeout=20) == 1
         elapsed = time.time() - started

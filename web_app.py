@@ -54,6 +54,8 @@ from collectors.git_collector import (
     GitCollector,
     GitCollectorError,
     GitRefValidationError,
+    live_subprocess_count,
+    terminate_all_subprocesses,
     validate_commit_ref,
 )
 from engine.deadline import Cancelled, Deadline, DeadlineExceeded
@@ -1513,6 +1515,8 @@ class ShutdownLifecycle:
         "active",
         "cancel",
         "subprocesses",
+        "n",
+        "failures",
         "llm_socket",
         "exit_code",
     )
@@ -1556,7 +1560,13 @@ class ShutdownLifecycle:
         self._signum = signum
         self._handler.shutting_down.set()
         LOG.info("shutdown requested signal=%s", signum)
-        self._report(phase="begin", signal=signum, exit_code="pending")
+        self._report(
+            phase="begin",
+            signal=signum,
+            subprocesses="tracked",
+            n=live_subprocess_count(),
+            exit_code="pending",
+        )
         self._drain_thread = threading.Thread(
             target=self._drain, name="autorca-drain", daemon=True
         )
@@ -1566,12 +1576,22 @@ class ShutdownLifecycle:
         # الـlistener لسه مفتوح هنا: الرفض 503 بيتم تقديمه فعلًا.
         drained = self._handler.drained.wait(self._grace_seconds)
         active = self._handler.active_requests
-        if not drained:
+        if drained:
+            # A clean drain kills nothing. The registry should be empty;
+            # if it is not, the report says so instead of claiming none.
+            live = live_subprocess_count()
+            subprocess_fields = (
+                {"subprocesses": "none", "n": 0}
+                if live == 0
+                else {"subprocesses": "still_running", "n": live}
+            )
+        else:
             self.drain_expired = True
             LOG.warning(
                 "shutdown grace expired with %d active request(s); cancelling", active
             )
             self._handler.cancel_requested.set()
+            subprocess_fields = self._terminate_subprocesses()
         self._report(
             phase="drain",
             signal=self._signum,
@@ -1579,14 +1599,29 @@ class ShutdownLifecycle:
             active=active,
             cancel=self._handler.cancel_requested.is_set(),
             exit_code="0" if drained else "1",
+            **subprocess_fields,
         )
         self._server.shutdown()
 
+    @staticmethod
+    def _terminate_subprocesses() -> dict:
+        """Verified termination result as report fields. Never a claim
+        the operating system did not prove."""
+        terminated, failures = terminate_all_subprocesses()
+        if failures:
+            return {
+                "subprocesses": "termination_failed",
+                "n": terminated,
+                "failures": failures,
+            }
+        return {"subprocesses": "terminated", "n": terminated}
+
     def expedite(self, signum) -> None:
         """
-        إشارة تانية: إلغاء فوري وخروج 1. مفيش سجل عمليات فرعية على مستوى
-        الخادم، فالتقرير بيقول `subprocesses=not_tracked` بدل ما يدّعي تنظيف،
-        والـsocket بتاع الـLLM ما بيتدعاش إنه اتلغى.
+        إشارة تانية: إلغاء فوري وخروج 1. تقرير الـexpedited بيقول
+        `subprocesses=pending` لأن الإنهاء المتحقق منه بيحصل في thread
+        الإغلاق، وتقرير الـclosed هو اللي بيحمل النتيجة المثبتة.
+        والـsocket بتاع الـLLM ما بيتدعاش إنه اتلغى (TD-009).
         """
         self._handler.cancel_requested.set()
         self.expedited = True
@@ -1597,6 +1632,8 @@ class ShutdownLifecycle:
             drained=False,
             active=self._handler.active_requests,
             cancel=True,
+            subprocesses="pending",
+            n=live_subprocess_count(),
             exit_code="1",
         )
         # مفيش خروج قسري هنا: الإغلاق بيتم فعلًا في thread تاني (shutdown() من
@@ -1616,7 +1653,10 @@ class ShutdownLifecycle:
             thread.join(timeout)
 
     def _close(self) -> None:
-        """مسار الإغلاق الفعلي: بيوقف الحلقة ويقفل الـlistener، وبعدها بيقول إنه عمل كده."""
+        """مسار الإغلاق الفعلي: بينهي العمليات الفرعية المسجلة بإنهاء
+        متحقق منه، بيوقف الحلقة ويقفل الـlistener، وبعدها بيقول النتيجة
+        المثبتة. الخروج يفضل 1 مهما كانت نتيجة التنظيف."""
+        subprocess_fields = self._terminate_subprocesses()
         self._server.shutdown()
         self._server.server_close()
         self._report(
@@ -1626,11 +1666,13 @@ class ShutdownLifecycle:
             active=self._handler.active_requests,
             cancel=self._handler.cancel_requested.is_set(),
             exit_code="1",
+            **subprocess_fields,
         )
 
     # -- report ----------------------------------------------------------
     def _report(self, **fields) -> None:
-        values = {"subprocesses": "not_tracked", "llm_socket": "not_claimed"}
+        # No default subprocess claim: every phase states what it proved.
+        values = {"llm_socket": "not_claimed"}
         values.update(fields)
         body = " ".join(
             f"{key}={_report_value(values[key])}" for key in self._FIELDS if key in values

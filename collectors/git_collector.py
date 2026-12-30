@@ -29,6 +29,7 @@ import os
 import random
 import signal
 import subprocess
+import threading
 import time
 import tempfile
 from typing import Dict, Optional, Sequence, Tuple
@@ -105,6 +106,54 @@ GIT_RETRY_BASE_SECONDS = 0.1
 GIT_RETRY_JITTER_SECONDS = 0.05
 _TERMINATION_GRACE_SECONDS = 2.0
 _GIT_TERMINATION_FAILED = "git process group could not be terminated"
+
+# TD-011 (Wave 5a): registry of live git subprocesses. Holds Popen
+# objects, never bare PIDs, so a recycled PID can never be signalled by
+# mistake. Every spawn registers; every exit path unregisters.
+_REGISTRY_LOCK = threading.Lock()
+_LIVE_PROCESSES = set()
+
+
+def _register_process(process) -> None:
+    with _REGISTRY_LOCK:
+        _LIVE_PROCESSES.add(process)
+
+
+def _unregister_process(process) -> None:
+    with _REGISTRY_LOCK:
+        _LIVE_PROCESSES.discard(process)
+
+
+def live_subprocess_count() -> int:
+    with _REGISTRY_LOCK:
+        return len(_LIVE_PROCESSES)
+
+
+def terminate_all_subprocesses():
+    """Terminate every registered git process group, with verification.
+
+    Returns (terminated, failures). A process counts as terminated only
+    when _terminate_process_group verified its group is gone (an
+    already-dead group verified gone counts; an unverifiable one is a
+    failure, never a claim). Safe to call concurrently with
+    register/unregister: the snapshot is taken under the lock, the
+    termination itself runs outside it.
+    """
+    with _REGISTRY_LOCK:
+        snapshot = list(_LIVE_PROCESSES)
+    terminated = 0
+    failures = 0
+    for process in snapshot:
+        try:
+            verified = _terminate_process_group(process)
+        except Exception:  # noqa: BLE001 - a failure is reported, not hidden
+            verified = False
+        if verified:
+            terminated += 1
+            _unregister_process(process)
+        else:
+            failures += 1
+    return terminated, failures
 
 # أقصى حجم لملف gitfile (ملف .git اللي بيشاور على git dir تاني).
 MAX_GITFILE_BYTES = 4096
@@ -471,16 +520,20 @@ class GitCollector:
             pass_fds=pass_fds,
             start_new_session=True,
         )
+        _register_process(process)
         try:
-            stdout, _ = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            terminated = _terminate_process_group(process)
-            if not terminated:
-                raise GitCollectorError(_GIT_TERMINATION_FAILED) from None
-            raise GitCollectorError(_GIT_TIMEOUT) from None
-        if process.returncode != 0:
-            raise GitCollectorError(_GIT_FAILED)
-        return stdout
+            try:
+                stdout, _ = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                terminated = _terminate_process_group(process)
+                if not terminated:
+                    raise GitCollectorError(_GIT_TERMINATION_FAILED) from None
+                raise GitCollectorError(_GIT_TIMEOUT) from None
+            if process.returncode != 0:
+                raise GitCollectorError(_GIT_FAILED)
+            return stdout
+        finally:
+            _unregister_process(process)
 
     # ------------------------------------------------------------------
     # الواجهة القديمة (نفس السلوك، من غير مسارات في الرسائل)
