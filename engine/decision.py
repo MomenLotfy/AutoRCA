@@ -123,6 +123,9 @@ class Decision:
     contradicting_ids: Tuple[str, ...] = ()
     extraction_failures: Tuple[ExtractionFailure, ...] = ()
     detail: str = ""
+    # كود آلي لسبب عدم الكفاية بالضبط (Wave 3): بيتسجل عند الفرع اللي قرر
+    # الـreason، عشان التقرير يقول "ليه ما اتشخصش" من غير إعادة اشتقاق.
+    sufficiency_detail: str = ""
 
     def __post_init__(self) -> None:
         if self.status not in STATUSES:
@@ -148,6 +151,7 @@ class Decision:
             "status": self.status,
             "reason_code": self.reason_code,
             "detail": self.detail or _HUMAN_DETAIL.get(self.reason_code or "", ""),
+            "sufficiency_detail": self.sufficiency_detail or None,
             "selected": self.selected.to_dict() if self.selected is not None else None,
             "candidates": [
                 candidate.to_dict() if hasattr(candidate, "to_dict") else dict(candidate)

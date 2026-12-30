@@ -113,9 +113,9 @@ def _render(result) -> str:
 
 def test_section_appears_for_a_diagnosed_report(diagnosed_result):
     report = _render(diagnosed_result)
-    assert "Extraction" in report
-    # the extraction state comes before the diagnosis it qualifies
-    assert report.index("Extraction") < report.index("Root Cause:")
+    assert "Extraction:" in report
+    # Wave 3: verdict first, one-line extraction summary last
+    assert report.index("Root Cause:") < report.index("Extraction:")
 
 
 def test_section_appears_for_an_abstained_report(abstained_result):
@@ -157,7 +157,7 @@ def test_no_extraction_entries_means_no_section(diagnosed_result):
 def test_section_does_not_disturb_the_rest_of_the_report(diagnosed_result):
     without = _render(dataclasses.replace(diagnosed_result, extraction=()))
     with_section = _render(dataclasses.replace(diagnosed_result, extraction=ALL_FIVE))
-    # every line of the original report survives, in order, after the section
+    # Wave 3: extraction is last; every original line survives before it
     without_lines = [line for line in without.splitlines() if line.strip()]
     with_lines = [line for line in with_section.splitlines() if line.strip()]
-    assert with_lines[-len(without_lines):] == without_lines
+    assert with_lines[:len(without_lines)] == without_lines

@@ -1,18 +1,13 @@
 """
 reporting/incident_report_renderer.py
 -----------------------------------------------------------------------------
-يحوّل PipelineResult لتقرير نصي مقروء بالبشر، بنفس الشكل المتفق عليه
-(Root Cause / Confidence / Supporting Evidence / Related Change /
-Recommended Fix). التنسيق حتمي بالكامل — لا يستدعي أي LLM.
+يحوّل PipelineResult لتقرير نصي مقروء بالبشر: الحكم أولًا، ثم الأدلة
+المؤيدة بمصدرها وقاعدتها، والأدلة المعارضة (أو نفيها صراحة)، والمرشحون
+الآخرون، والخطوة التالية، وملخص الاستخراج أخيرًا. التنسيق حتمي بالكامل —
+لا يستدعي أي LLM.
 
-Supporting Evidence هنا نص مقروء (مصدر الدليل + raw_reference)، مبني من
-evidence_list الفعلي في PipelineResult — مش IDs مجردة، عشان يقرب لشكل
-تقرير بشري حقيقي.
-
-حقل "Recommended Fix" مصدره fix_hints في rules.config.json (نص ثابت
-مكتوب مسبقًا)، ومُعلَّم صراحة في التقرير نفسه كـ placeholder لحد ما يتم
-دمج LLM حقيقي يولّد شرح وخطوات مخصصة للحادثة.
------------------------------------------------------------------------------
+الثقة وزن قاعدة (rule weight) مش احتمال مُقاس، وبتتسمى كده صراحة.
+"الخطوة التالية" نص ثابت من fix_hints أو قوالب missing_evidence.
 """
 
 from __future__ import annotations
@@ -22,7 +17,7 @@ from typing import Dict, List, Optional
 from engine.rule_engine import Hypothesis
 from pipeline import PipelineResult
 from redaction import redact_text
-from reporting.missing_evidence import missing_evidence
+from reporting.missing_evidence import SUFFICIENCY_TEXT, missing_evidence, next_steps
 
 _SOURCE_LABELS = {
     "traceback": "Application traceback",
@@ -35,7 +30,6 @@ _SOURCE_LABELS = {
     "k8s_pod": "Kubernetes pod",
     "k8s_events": "Kubernetes events",
 }
-
 
 _OUTCOME_HEADLINES = {
     "NO_MATCHING_EVIDENCE": "No evidence matching a supported failure type was found.",
@@ -59,8 +53,6 @@ _OUTCOME_HEADLINES = {
     "ANALYSIS_ERROR": "The analysis could not be completed safely.",
 }
 
-
-
 _EXTRACTION_LABELS = {
     "completed_with_evidence": "completed with evidence",
     "completed_without_evidence": "completed without evidence",
@@ -70,6 +62,9 @@ _EXTRACTION_LABELS = {
         "cancelled or timed out - evidence not obtained (not evidence of absence)"
     ),
 }
+
+_FAILED_OUTCOMES = ("failed", "cancelled_or_timed_out")
+
 
 class IncidentReportRenderer:
     def __init__(self, fix_hints: Dict[str, str]) -> None:
@@ -86,28 +81,29 @@ class IncidentReportRenderer:
         if result.selected is None:
             body = self._render_no_root_cause(result)
         else:
-            evidence_by_id = {e["id"]: e for e in result.evidence_list}
             body = self._render_selected(
-                result.selected,
-                evidence_by_id=evidence_by_id,
+                result,
                 commit_sha=commit_sha,
                 confidence=confidence,
                 severity=severity,
-                lines_by_id={o.id: o.location.line for o in result.observations},
             )
-
         extraction = self._render_extraction(result)
-        return redact_text(f"{extraction}\n\n{body}" if extraction else body)
+        return redact_text(f"{body}\n\n{extraction}" if extraction else body)
 
+    # ------------------------------------------------------------------
     def _render_extraction(self, result: PipelineResult) -> str:
-        """
-        حالة كل extractor، في كل النتائج — مش بس لما القرار يكون امتناع.
-        الفشل بيتكتب صريح إنه "الدليل ما اتجابش" ومش دليل على غياب العطل.
-        """
+        """ملخص سطر واحد؛ القائمة الكاملة بس لو فيه فشل — الفشل لازم يفضل صريح."""
         entries = getattr(result, "extraction", ()) or ()
         if not entries:
             return ""
-        lines = ["Extraction"]
+        completed = sum(1 for e in entries if str(e.get("outcome", "")).startswith("completed"))
+        skipped = sum(1 for e in entries if e.get("outcome") == "skipped")
+        failed = sum(1 for e in entries if e.get("outcome") in _FAILED_OUTCOMES)
+        summary = f"Extraction: {completed} completed, {skipped} skipped, {failed} failed"
+        if not failed:
+            return summary
+        summary += " (evidence not obtained, not evidence of absence)"
+        lines = [summary, "Extraction"]
         for entry in entries:
             outcome = entry.get("outcome", "")
             label = _EXTRACTION_LABELS.get(outcome, outcome)
@@ -118,17 +114,47 @@ class IncidentReportRenderer:
             lines.append(f"  - {entry.get('extractor_id')} [{entry.get('source')}]: {label}{detail}")
         return "\n".join(lines)
 
+    def _contradicting(self, result: PipelineResult) -> List[dict]:
+        decision = getattr(result, "decision", None)
+        ids = set(getattr(decision, "contradicting_ids", ()) or ())
+        items = [e for e in result.evidence_list if e.get("id") in ids]
+        if not items:
+            items = [e for e in result.evidence_list if e.get("polarity") == "contradicts"]
+        return items
+
+    def _evidence_lines(self, items: List[dict], marker: str,
+                          lines_by_id: Dict[str, int]) -> List[str]:
+        lines: List[str] = []
+        for evidence in items:
+            source_label = _SOURCE_LABELS.get(evidence["source"], evidence["source"])
+            rule = evidence.get("classification_rule_id")
+            rule_text = f" -- rule {rule}" if rule else ""
+            line = lines_by_id.get(evidence.get("observation_id"))
+            numbered = evidence["source"] in ("docker_events", "kernel_log")
+            where = f" (line {line})" if line and numbered else ""
+            lines.append(f"  {marker} {source_label}{rule_text}{where}")
+            raw_ref = str(evidence.get("raw_reference") or "(no raw reference)").strip()
+            lines.append(f"      {raw_ref}")
+        return lines
+
+    def _contradicting_section(self, result: PipelineResult,
+                                 lines_by_id: Dict[str, int]) -> List[str]:
+        items = self._contradicting(result)
+        lines = ["", "Contradicting Evidence:"]
+        if not items:
+            lines.append("  None found.")
+        else:
+            lines += self._evidence_lines(items, "[-]", lines_by_id)
+        return lines
+
+    # ------------------------------------------------------------------
     def _render_no_root_cause(self, result: PipelineResult) -> str:
         decision = getattr(result, "decision", None)
         reason = getattr(decision, "reason_code", None)
         headline = _OUTCOME_HEADLINES.get(reason, "No root cause identified.")
+        lines_by_id = {o.id: o.location.line for o in result.observations}
 
-        lines = [
-            "Root Cause Analysis",
-            "-" * 40,
-            "",
-            headline,
-        ]
+        lines = ["Root Cause Analysis", "-" * 40, "", headline]
         if reason:
             lines.append(f"Outcome: {getattr(decision, 'status', 'abstained')} ({reason})")
         failures = getattr(decision, "extraction_failures", ()) or ()
@@ -142,81 +168,97 @@ class IncidentReportRenderer:
         if result.hypotheses:
             lines.append("")
             lines.append("Candidate hypotheses considered (ranked, none accepted):")
-            for h in result.hypotheses:
-                lines.append(f"  - {h.label}  (score={h.score}, status={h.status})")
+            why_not = SUFFICIENCY_TEXT.get(getattr(decision, "sufficiency_detail", "") or "")
+            for index, h in enumerate(result.hypotheses):
+                suffix = f" -- not accepted: {why_not}" if index == 0 and why_not else ""
+                lines.append(
+                    f"  - {self._humanize_label(h.label)} ({h.failure_type_id}, "
+                    f"score {h.score:.2f} rule weight, status={h.status}){suffix}"
+                )
         elif reason in (None, "NO_MATCHING_EVIDENCE"):
             lines.append("No matching evidence found in the provided inputs.")
+        else:
+            why_not = SUFFICIENCY_TEXT.get(
+                getattr(decision, "sufficiency_detail", "") or "")
+            if why_not:
+                lines += ["", f"Candidate not accepted: {why_not}."]
         if result.observations:
             lines += ["", "Observed (not enough to prove a cause):"]
             for item in result.observations[:10]:
                 label = _SOURCE_LABELS.get(item.source, item.source)
                 lines.append(f"  - {label}: {str(item.raw_reference or '').strip()}")
-        needs = missing_evidence(result)
-        if needs:
-            lines += ["", "Missing evidence:"] + [f"  - {text}" for text in needs]
+        lines += self._contradicting_section(result, lines_by_id)
+        needs = missing_evidence(result) or [
+            "Collect the pod file (--k8s-pod) and the container's previous log "
+            "(--docker-log), then analyze again."
+        ]
+        lines += ["", "Missing Evidence / Next Step:"] + [f"  - {text}" for text in needs]
         return "\n".join(lines)
 
+    # ------------------------------------------------------------------
     def _render_selected(
         self,
-        selected: Hypothesis,
+        result: PipelineResult,
         *,
-        evidence_by_id: Dict[str, dict],
         commit_sha: Optional[str],
         confidence: Optional[float],
         severity: Optional[str] = None,
-        lines_by_id: Optional[Dict[str, int]] = None,
     ) -> str:
+        selected: Hypothesis = result.selected
+        evidence_by_id = {e["id"]: e for e in result.evidence_list}
+        lines_by_id = {o.id: o.location.line for o in result.observations}
         confidence_value = confidence if confidence is not None else selected.score
-        confidence_pct = round(confidence_value * 100)
 
         lines: List[str] = [
             "Root Cause Analysis",
             "-" * 40,
             "",
-            "Root Cause:",
-            f"  {self._humanize_label(selected.label)}",
-            "",
-            "Confidence:",
-            f"  {confidence_pct}%",
-            "",
-            *(["Severity:", f"  {severity}", ""] if severity else []),
-            "Supporting Evidence:",
-            "",
+            f"Root Cause: {self._humanize_label(selected.label)} ({selected.failure_type_id})",
         ]
+        if selected.description:
+            lines.append(f"  {selected.description}")
+        lines.append(
+            f"Confidence (rule weight, not a probability): {confidence_value:.2f}"
+        )
+        if severity:
+            lines.append(f"Severity: {severity}")
+        lines += ["", "Supporting Evidence:"]
 
+        supporting: List[dict] = []
         for link in selected.links:
-            evidence = evidence_by_id.get(link.evidence_id)
-            marker = "[+]" if link.relation == "supports" else "[-]"
-            if evidence is None:
-                lines.append(f"{marker} {link.evidence_id} (evidence details unavailable)")
+            if link.relation != "supports":
                 continue
-            source_label = _SOURCE_LABELS.get(evidence["source"], evidence["source"])
-            raw_ref = evidence.get("raw_reference") or "(no raw reference)"
-            line = (lines_by_id or {}).get(evidence.get("observation_id"))
-            numbered = evidence["source"] in ("docker_events", "kernel_log")
-            where = f" (line {line})" if line and numbered else ""
-            lines.append(f"{marker} {source_label}{where}")
-            lines.append(f"    {raw_ref.strip()}")
-            lines.append("")
+            evidence = evidence_by_id.get(link.evidence_id)
+            if evidence is None:
+                lines.append(f"  [+] {link.evidence_id} (evidence details unavailable)")
+            else:
+                supporting.append(evidence)
+        lines += self._evidence_lines(supporting, "[+]", lines_by_id)
+
+        lines += self._contradicting_section(result, lines_by_id)
+
+        decision = getattr(result, "decision", None)
+        candidates = list(getattr(decision, "candidates", ()) or result.hypotheses)
+        others = [h for h in candidates if h is not selected and h.id != selected.id]
+        if others:
+            lines += ["", "Other Candidates Considered:"]
+            for h in others:
+                lines.append(
+                    f"  - {self._humanize_label(h.label)} ({h.failure_type_id}, "
+                    f"score {h.score:.2f} rule weight) -- {h.status}"
+                )
 
         uses_diff = any(
             evidence_by_id.get(link.evidence_id, {}).get("source") == "git_diff"
             for link in selected.links
         )
         if commit_sha and uses_diff:
-            lines += ["Related Change:", f"  commit {commit_sha}", ""]
+            lines += ["", "Related Change:", f"  commit {commit_sha}"]
 
-        fix_hint = self._fix_hints.get(selected.failure_type_id)
-        lines.append("Recommended Fix:")
-        if fix_hint:
-            lines.append(f"  {fix_hint}")
-            lines.append(
-                "  [Deterministic placeholder -- will be replaced by "
-                "LLM-generated guidance once integrated]"
-            )
-        else:
-            lines.append("  No fix hint configured for this failure type.")
-
+        lines += ["", "Next Step:"]
+        for step in next_steps(result, self._fix_hints):
+            lines.append(f"  {step}")
+        lines.append(f"  [Deterministic guidance for {selected.failure_type_id}]")
         return "\n".join(lines)
 
     @staticmethod
