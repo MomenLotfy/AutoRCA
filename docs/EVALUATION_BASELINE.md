@@ -338,3 +338,7 @@ KeyError: 'PORT'
 ## Baseline transition: FT004/FT008 (rules-config-v10)
 
 INC-FT004-02/03 and INC-FT008-02 added from real recordings (corpus 63 -> 66); INC-FT004-01 and INC-FT008-01 flipped from abstain to diagnose. Old sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259. New sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259.
+
+## Baseline transition: FT004/FT008 (rules-config-v10)
+
+INC-FT004-02/03 and INC-FT008-02 added from real recordings (corpus 63 -> 66); INC-FT004-01 and INC-FT008-01 flipped from abstain to diagnose. Old sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259. New sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259.
