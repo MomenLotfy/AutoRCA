@@ -42,6 +42,9 @@ def run(argv=None) -> int:
     if argv[:1] == ["k8s"]:
         from collectors.k8s_collect import run as collect
         return collect(argv[1:])
+    if argv[:1] == ["--version"]:
+        from cli.main import main
+        return main(["--version"])
     if argv[:1] == ["analyze"]:
         from cli.main import main
         return main(analyze_argv(argv[1:]))
