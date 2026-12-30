@@ -74,6 +74,14 @@ form.addEventListener("submit", async (event) => {
   // الخادم بيفرّق بين "مفيش commit" و"commit فاضي" (الفاضي 400)، فالحقل
   // الفاضي بيتبعت مش موجود بدل ما يتبعت كنص فاضي.
   if (typeof data.commit === "string" && !data.commit.trim()) delete data.commit;
+  // Wave 4b: chosen upload files switch the request to multipart. The
+  // browser sets the Content-Type boundary itself; file inputs never
+  // ride along in the JSON body.
+  const chosenFiles = [...form.querySelectorAll('input[type="file"]')]
+    .filter((input) => input.files && input.files.length > 0);
+  for (const key of Object.keys(data)) {
+    if (key.endsWith("_file")) delete data[key];
+  }
 
   submitButton.disabled = true;
   submitButton.textContent = "Running analysis…";
@@ -85,13 +93,28 @@ form.addEventListener("submit", async (event) => {
   );
 
   try {
-    const headers = { "Content-Type": "application/json" };
+    const headers = {};
     if (token) headers["X-AutoRCA-Token"] = token;
+
+    let body;
+    if (chosenFiles.length > 0) {
+      const multipart = new FormData();
+      for (const [key, value] of Object.entries(data)) {
+        multipart.append(key, String(value));
+      }
+      for (const input of chosenFiles) {
+        multipart.append(input.name, input.files[0]);
+      }
+      body = multipart;
+    } else {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(data);
+    }
 
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers,
-      body: JSON.stringify(data),
+      body,
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `The server answered ${response.status}.`);

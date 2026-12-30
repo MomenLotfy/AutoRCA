@@ -71,6 +71,14 @@ TAXONOMY = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 MAX_REQUEST_BYTES = 64 * 1024
+# Wave 4b: multipart upload ceiling. The whole request body (all parts)
+# must fit in 32 MiB; each uploaded file must also fit the per-file cap
+# (settings.max_file_bytes, default 8 MiB). Enforced before and during
+# the body read, never after an unbounded read.
+MAX_UPLOAD_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_MULTIPART_PARTS = 16
+MAX_MULTIPART_HEADER_BYTES = 8 * 1024
+MAX_MULTIPART_FIELD_BYTES = 16 * 1024
 READ_TIMEOUT_SECONDS = 10
 MAX_CONCURRENT_ANALYSES = 8
 # ميزانية الطلب الواحد كاملة، ومنها بيتخصم وقت الـLLM.
@@ -414,6 +422,197 @@ SOURCE_FIELDS = (
 )
 
 
+# Wave 4b: upload field name -> source field it supplies. The client
+# declares what the content is by choosing the field; the filename and
+# any part Content-Type are never trusted for classification.
+UPLOAD_FIELDS = {f"{field}_file": field for field, _ in SOURCE_FIELDS}
+_SCALAR_FIELDS = {"repo", "environment", "commit", "full_name", "no_diff"} | {
+    field for field, _ in SOURCE_FIELDS
+}
+_ARCHIVE_SUFFIXES = (
+    ".zip", ".tar", ".tgz", ".tar.gz", ".gz", ".bz2", ".xz", ".7z",
+    ".rar", ".zst", ".lz4", ".cab", ".iso", ".dmg", ".jar", ".war", ".ear",
+)
+_ARCHIVE_MAGIC = (
+    b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00",
+    b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x28\xb5\x2f\xfd",
+)
+_BOUNDARY_RE = re.compile(r"^[A-Za-z0-9'()+_,\-./:=? ]{1,70}$")
+_FIELD_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _multipart_boundary(content_type: str) -> Optional[bytes]:
+    """Boundary bytes from a multipart/form-data Content-Type, or None."""
+    parts = [part.strip() for part in (content_type or "").split(";")]
+    if not parts or parts[0].lower() != "multipart/form-data":
+        return None
+    for part in parts[1:]:
+        if part.lower().startswith("boundary="):
+            boundary = part[len("boundary="):].strip().strip('"')
+            if _BOUNDARY_RE.match(boundary) and not boundary.endswith(" "):
+                return boundary.encode("ascii")
+            return None
+    return None
+
+
+def _disposition_params(value: str) -> Optional[Dict[str, str]]:
+    """Parse `form-data; name="x"; filename="y"`; None if malformed.
+
+    The filename is returned only so the caller can refuse archives by
+    extension and detect the browser's empty-file part. It is never
+    used as a path, never logged, and never echoed in an error.
+    """
+    segments = value.split(";")
+    if not segments or segments[0].strip().lower() != "form-data":
+        return None
+    params: Dict[str, str] = {}
+    for segment in segments[1:]:
+        if "=" not in segment:
+            return None
+        key, _, raw = segment.partition("=")
+        key = key.strip().lower()
+        raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+            raw = raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        if key in params:
+            return None
+        params[key] = raw
+    return params
+
+
+def _decode_upload(field: str, filename: str, data: bytes, max_file_bytes: int) -> str:
+    """Validate one uploaded evidence file and return its text.
+
+    Evidence is text/JSON: binary content and archives are refused, not
+    extracted or guessed at. Oversize is ResourceTooLarge (413), the
+    same as an oversized path-read file.
+    """
+    if len(data) > max_file_bytes:
+        raise ResourceTooLarge(f"upload field {field} exceeds the per-file cap")
+    if not data.strip():
+        raise AnalysisRequestError("The uploaded source file is empty.")
+    lowered = filename.lower()
+    if lowered.endswith(_ARCHIVE_SUFFIXES) or data.startswith(_ARCHIVE_MAGIC) \
+            or data[257:262] == b"ustar":
+        raise AnalysisRequestError(
+            "Archive uploads are not accepted. Upload the extracted text "
+            "evidence file itself."
+        )
+    if b"\x00" in data:
+        raise AnalysisRequestError(
+            "The uploaded file looks binary. Evidence must be a text or JSON file."
+        )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AnalysisRequestError(
+            "The uploaded file is not UTF-8 text. Evidence must be a text "
+            "or JSON file."
+        ) from None
+    controls = sum(
+        1 for char in text
+        if (ord(char) < 32 and char not in "\t\n\r\f\v\x1b") or ord(char) == 127
+    )
+    if controls > max(16, len(text) // 100):
+        raise AnalysisRequestError(
+            "The uploaded file looks binary. Evidence must be a text or JSON file."
+        )
+    return text
+
+
+def parse_multipart_form(
+    body: bytes, boundary: bytes, max_file_bytes: int
+) -> Tuple[dict, Dict[str, str]]:
+    """Parse a bounded multipart body into (scalar payload, uploads).
+
+    uploads maps source field -> decoded text, held in memory only.
+    Unknown or duplicate fields are 400: one source, one origin, no
+    silent precedence. The body was already size-capped while reading;
+    part count, part headers, and scalar fields are capped here too.
+    """
+    delimiter = b"--" + boundary
+    if not body.startswith(delimiter):
+        raise AnalysisRequestError("The upload body is not valid multipart data.")
+    payload: dict = {}
+    uploads: Dict[str, str] = {}
+    seen = set()
+    pos = len(delimiter)
+    for _ in range(MAX_MULTIPART_PARTS + 1):
+        if body[pos:pos + 2] == b"--":
+            if body[pos + 2:].strip(b"\r\n \t"):
+                raise AnalysisRequestError("The upload body is not valid multipart data.")
+            return payload, uploads
+        if body[pos:pos + 2] == b"\r\n":
+            pos += 2
+        elif body[pos:pos + 1] == b"\n":
+            pos += 1
+        else:
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        header_end = body.find(b"\r\n\r\n", pos, pos + MAX_MULTIPART_HEADER_BYTES)
+        separator = 4
+        if header_end < 0:
+            header_end = body.find(b"\n\n", pos, pos + MAX_MULTIPART_HEADER_BYTES)
+            separator = 2
+        if header_end < 0:
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        disposition = None
+        for line in body[pos:header_end].decode("utf-8", "replace").splitlines():
+            name, colon, value = line.partition(":")
+            if not colon:
+                raise AnalysisRequestError("The upload body is not valid multipart data.")
+            if name.strip().lower() == "content-disposition":
+                if disposition is not None:
+                    raise AnalysisRequestError("The upload body is not valid multipart data.")
+                disposition = value.strip()
+        params = _disposition_params(disposition or "")
+        if not params or not _FIELD_NAME_RE.match(params.get("name", "")):
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        field = params["name"]
+        if field in seen:
+            raise AnalysisRequestError("Duplicate form fields are not accepted.")
+        seen.add(field)
+        content_start = header_end + separator
+        crlf_next = body.find(b"\r\n" + delimiter, content_start)
+        lf_next = body.find(b"\n" + delimiter, content_start)
+        candidates = [index for index in (crlf_next, lf_next) if index >= 0]
+        if not candidates:
+            raise AnalysisRequestError("The upload body is incomplete.")
+        content_end = min(candidates)
+        content = body[content_start:content_end]
+        pos = content_end + (2 if body[content_end:content_end + 2] == b"\r\n" else 1) \
+            + len(delimiter)
+        if field in UPLOAD_FIELDS:
+            filename = params.get("filename")
+            if filename is None:
+                raise AnalysisRequestError("Uploaded evidence must be sent as a file part.")
+            if filename == "" and not content:
+                continue  # browser file input with nothing chosen
+            uploads[UPLOAD_FIELDS[field]] = _decode_upload(
+                field, filename, content, max_file_bytes
+            )
+        elif field in _SCALAR_FIELDS:
+            if "filename" in params:
+                raise AnalysisRequestError("That field must be sent as a text value.")
+            if len(content) > MAX_MULTIPART_FIELD_BYTES:
+                raise AnalysisRequestError("A form field is too large.")
+            try:
+                value = content.decode("utf-8")
+            except UnicodeDecodeError:
+                raise AnalysisRequestError("Form fields must be UTF-8 text.") from None
+            if field == "no_diff":
+                lowered = value.strip().lower()
+                if lowered not in {"true", "false"}:
+                    raise AnalysisRequestError(
+                        "The no_diff field must be true or false."
+                    )
+                payload[field] = lowered == "true"
+            else:
+                payload[field] = value
+        else:
+            raise AnalysisRequestError("Unknown form field.")
+    raise AnalysisRequestError("Too many form fields.")
+
+
 def resolve_path_field(payload: dict, field: str) -> str:
     """Strict path-field contract, mirroring resolve_commit_field:
 
@@ -446,18 +645,25 @@ def analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
     deadline: Optional[Deadline] = None,
+    uploads: Optional[Dict[str, str]] = None,
 ) -> dict:
     """
     حد التنقية الخامس: أي رد بيرجع من الـ API بيتنقى قبل ما يتسلسل، حتى لو
     سر وصل من مصدر لم يمر على تنقية المصادر (أو أعاده الموديل في الشرح).
+
+    `uploads` is source field -> already-validated text held in memory
+    (Wave 4b). It is never written to disk and no filename reaches here.
     """
-    return redact_structure(_analyze_incident(payload, settings, deadline=deadline))
+    return redact_structure(
+        _analyze_incident(payload, settings, deadline=deadline, uploads=uploads)
+    )
 
 
 def _analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
     deadline: Optional[Deadline] = None,
+    uploads: Optional[Dict[str, str]] = None,
 ) -> dict:
     settings = settings or AutoRCAHandler.settings
 
@@ -471,10 +677,20 @@ def _analyze_incident(
         )
     source_paths = {field: resolve_path_field(payload, field)
                     for field, _ in SOURCE_FIELDS}
-    if not repo and not any(source_paths.values()):
+    uploaded = dict(uploads or {})
+    if set(uploaded) - {field for field, _ in SOURCE_FIELDS}:
+        raise AnalysisRequestError("Unknown uploaded evidence field.")
+    for field in uploaded:
+        if source_paths.get(field):
+            raise AnalysisRequestError(
+                f"The {field} source was given both as a server path and "
+                "as an upload. Provide one or the other."
+            )
+    if not repo and not any(source_paths.values()) and not uploaded:
         raise AnalysisRequestError(
             "No incident data collected. Provide a real Git repository path "
-            "or evidence file paths (traceback, logs, Kubernetes pod/events)."
+            "or evidence files by path or upload (traceback, logs, "
+            "Kubernetes pod/events)."
         )
     if environment not in {"local", "staging", "production"}:
         raise AnalysisRequestError("Environment must be local, staging, or production.")
@@ -500,6 +716,7 @@ def _analyze_incident(
                 commit_input=None,
                 repo_dir=None,
                 source_paths=source_paths,
+                uploaded_sources=uploaded,
                 deadline=deadline,
             )
         # مسار المستودع بيتحوّل لكائن مفوّض واحد — مفيش مسار خام بيعدّي.
@@ -514,6 +731,7 @@ def _analyze_incident(
                 commit_input=commit_input,
                 repo_dir=repo_dir,
                 source_paths=source_paths,
+                uploaded_sources=uploaded,
                 deadline=deadline,
             )
         finally:
@@ -529,6 +747,7 @@ def _analyze_authorized(
     commit_input: Optional[str],
     repo_dir,
     source_paths: Optional[Dict[str, str]] = None,
+    uploaded_sources: Optional[Dict[str, str]] = None,
     deadline: Optional[Deadline] = None,
 ) -> dict:
     """جسم التحليل بعد تفويض المسارات. repo_dir=None يعني أدلة ملفات بس."""
@@ -554,7 +773,13 @@ def _analyze_authorized(
     if source_paths is None:
         source_paths = {field: resolve_path_field(payload, field)
                         for field, _ in SOURCE_FIELDS}
+    uploaded_sources = uploaded_sources or {}
     for field, source_name in SOURCE_FIELDS:
+        if field in uploaded_sources:
+            # In-memory upload: same standing as path-read text, same
+            # extractors, same redaction. Nothing was written to disk.
+            sources[source_name] = uploaded_sources[field]
+            continue
         raw_path = source_paths.get(field, "")
         if not raw_path:
             continue
@@ -563,7 +788,8 @@ def _analyze_authorized(
     if not sources:
         raise AnalysisRequestError(
             "No incident data collected. Provide a real Git repository path "
-            "or evidence file paths (traceback, logs, Kubernetes pod/events)."
+            "or evidence files by path or upload (traceback, logs, "
+            "Kubernetes pod/events)."
         )
 
     if git is None:
@@ -765,8 +991,22 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         if not self._origin_allowed():
             self._send_json({"error": "Cross-origin requests are not allowed."}, 403)
             return
-        if not self._content_type_allowed():
-            self._send_json({"error": "Content-Type must be application/json."}, 415)
+        content_kind = self._content_type_kind()
+        if content_kind is None:
+            self._send_json(
+                {"error": "Content-Type must be application/json or "
+                          "multipart/form-data."},
+                415,
+            )
+            return
+        boundary = (
+            _multipart_boundary(self.headers.get("Content-Type") or "")
+            if content_kind == "multipart" else None
+        )
+        if content_kind == "multipart" and boundary is None:
+            self._send_json(
+                {"error": "Multipart requests need a valid boundary."}, 415
+            )
             return
 
         settings = self.settings
@@ -791,11 +1031,28 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             )
             return
 
+        # A lying or ambiguous length is refused, never guessed at:
+        # duplicate Content-Length or any Transfer-Encoding (chunked
+        # included) does not reach the body read.
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._send_json({"error": "Transfer-Encoding is not accepted."}, 400)
+            return
+        lengths = self.headers.get_all("Content-Length") or []
+        if len(lengths) > 1:
+            self._send_json({"error": "Duplicate Content-Length is not accepted."}, 400)
+            return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
+            length = int(lengths[0]) if lengths else 0
         except ValueError:
-            length = 0
-        if length > MAX_REQUEST_BYTES:
+            length = -1
+        if length < 0 or (content_kind == "multipart" and length == 0):
+            self._send_json({"error": "A valid Content-Length is required."}, 400)
+            return
+        request_cap = (
+            MAX_UPLOAD_TOTAL_BYTES if content_kind == "multipart"
+            else MAX_REQUEST_BYTES
+        )
+        if length > request_cap:
             self._send_json({"error": "Request is too large."}, 413)
             return
 
@@ -825,7 +1082,7 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return
         self._enter_active()
         try:
-            self._handle_analysis(length)
+            self._handle_analysis(length, content_kind, boundary)
         finally:
             self._leave_active()
             self.concurrency.release()
@@ -858,11 +1115,37 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _handle_analysis(self, length: int) -> None:
+    def _handle_analysis(
+        self, length: int, content_kind: str = "json",
+        boundary: Optional[bytes] = None,
+    ) -> None:
         deadline = Deadline.start(REQUEST_BUDGET_SECONDS, cancel_event=self.cancel_requested)
+        request_cap = (
+            MAX_UPLOAD_TOTAL_BYTES if content_kind == "multipart"
+            else MAX_REQUEST_BYTES
+        )
         try:
             self.connection.settimeout(READ_TIMEOUT_SECONDS)
-            body = self.rfile.read(length) if length else b"{}"
+            # Capped while reading: chunks accumulate only up to the
+            # declared length, which was already checked against the cap.
+            # A body shorter than declared is incomplete, never padded.
+            chunks = []
+            received = 0
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    self._send_json(
+                        {"error": "The request body was incomplete."}, 400
+                    )
+                    return
+                chunks.append(chunk)
+                received += len(chunk)
+                remaining -= len(chunk)
+                if received > request_cap:
+                    self._send_json({"error": "Request is too large."}, 413)
+                    return
+            body = b"".join(chunks) if chunks else b"{}"
         except (socket.timeout, TimeoutError):
             self._send_json({"error": "The request body was not received in time."}, 408)
             return
@@ -871,10 +1154,18 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            payload = json.loads(body or b"{}")
-            if not isinstance(payload, dict):
-                raise AnalysisRequestError("The request body must be a JSON object.")
-            result = analyze_incident(payload, self.settings, deadline=deadline)
+            if content_kind == "multipart":
+                payload, uploads = parse_multipart_form(
+                    body, boundary or b"", self.settings.max_file_bytes
+                )
+                result = analyze_incident(
+                    payload, self.settings, deadline=deadline, uploads=uploads
+                )
+            else:
+                payload = json.loads(body or b"{}")
+                if not isinstance(payload, dict):
+                    raise AnalysisRequestError("The request body must be a JSON object.")
+                result = analyze_incident(payload, self.settings, deadline=deadline)
             # الامتناع تحليل ناجح (200). فشل التحليل نفسه (استخلاص ما اكتملش)
             # هو الحالة الوحيدة اللي بتاخد 5xx من مسار التحليل. و504 محجوز
             # لحالة واحدة: الميزانية خلصت قبل ما القرار الحتمي يتكوّن.
@@ -952,8 +1243,15 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         return origin_netloc == _host_name(host_header).lower()
 
     def _content_type_allowed(self) -> bool:
+        return self._content_type_kind() is not None
+
+    def _content_type_kind(self) -> Optional[str]:
         raw = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        return raw == "application/json"
+        if raw == "application/json":
+            return "json"
+        if raw == "multipart/form-data":
+            return "multipart"
+        return None
 
     def _security_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")

@@ -19,7 +19,7 @@
       <section class="intro">
         <p class="eyebrow">REAL INCIDENT INPUT</p>
         <h1>Read one failure from its own evidence.</h1>
-        <p class="lede">Point AutoRCA at a local Git repository and the logs the failure produced. It collects the diff and the logs, classifies what it finds, weighs the evidence, and returns one root cause with a confidence score. Every step is written down, so you can disagree with it.</p>
+        <p class="lede">Point AutoRCA at a local Git repository and the logs the failure produced, or upload the evidence files. It collects the diff and the logs, classifies what it finds, weighs the evidence, and returns one root cause with a confidence score. Every step is written down, so you can disagree with it.</p>
       </section>
 
       <form id="analysis-form" class="card form" novalidate>
@@ -55,9 +55,21 @@
             </label>
 
             <label class="field">
+              <span class="field__label">Traceback or application log upload</span>
+              <input name="traceback_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
+            </label>
+
+            <label class="field">
               <span class="field__label">CI log</span>
               <input name="ci_log" placeholder="/path/to/ci.log" autocomplete="off" spellcheck="false">
               <span class="field__hint">A saved workflow or build log.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">CI log upload</span>
+              <input name="ci_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
             </label>
 
             <label class="field">
@@ -67,9 +79,21 @@
             </label>
 
             <label class="field">
+              <span class="field__label">Docker output upload</span>
+              <input name="docker_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
+            </label>
+
+            <label class="field">
               <span class="field__label">Kubernetes pod file</span>
               <input name="k8s_pod" placeholder="/path/to/pod.json" autocomplete="off" spellcheck="false">
               <span class="field__hint">Saved kubectl get pod -o json output for the failing pod.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Kubernetes pod file upload</span>
+              <input name="k8s_pod_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
             </label>
 
             <label class="field">
@@ -79,15 +103,33 @@
             </label>
 
             <label class="field">
+              <span class="field__label">Kubernetes events file upload</span>
+              <input name="k8s_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
+            </label>
+
+            <label class="field">
               <span class="field__label">Docker events</span>
               <input name="docker_events" placeholder="/path/to/docker-events.log" autocomplete="off" spellcheck="false">
               <span class="field__hint">Saved docker events output (OOM kill evidence).</span>
             </label>
 
             <label class="field">
+              <span class="field__label">Docker events upload</span>
+              <input name="docker_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
+            </label>
+
+            <label class="field">
               <span class="field__label">Kernel log</span>
               <input name="kernel_log" placeholder="/path/to/kernel.log" autocomplete="off" spellcheck="false">
               <span class="field__hint">Saved kernel log lines around the failure.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Kernel log upload</span>
+              <input name="kernel_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
             </label>
 
             <label class="field">
@@ -118,7 +160,7 @@
       <section id="empty-state" class="empty" aria-label="What a run produces">
         <h2>Before you run it</h2>
         <ol class="steps">
-          <li><span>The collectors read a real Git diff and real log files. Nothing is typed into the page.</span></li>
+          <li><span>The collectors read a real Git diff and real log files, by server path or by upload. Uploaded files stay in memory for the analysis and are never written to disk.</span></li>
           <li><span>The rule engine turns what it read into evidence, weighs it against the configured rules, and picks one root cause or none.</span></li>
           <li><span>The model receives only that finished request. It writes the explanation and the fix, and cannot change the decision.</span></li>
         </ol>
@@ -192,7 +234,7 @@
       </section>
 
       <footer>
-        <span>AutoRCA reads local files only. Nothing is pushed to your repository.</span>
+        <span>AutoRCA reads local files or uploaded evidence held in memory. Nothing is pushed to your repository.</span>
         <span>Analysis id <span id="footer-analysis-id">—</span></span>
       </footer>
     </div>
