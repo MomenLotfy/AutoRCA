@@ -3,6 +3,10 @@
 نظام تحليل جذري لأعطال CI/CD مبني على مبدأ واحد: **الـ LLM لا يختار السبب
 الجذري — هو فقط يشرحه.**
 
+الإصدار الحالي **0.2.0** (المصدر الوحيد في `version.py`). التشغيل
+واستكشاف الأخطاء في `docs/RUNBOOK.md`، والتغييرات في `CHANGELOG.md`،
+وعملية الإصدار في `docs/RELEASING.md`.
+
 ```
 Raw Inputs → Observations → Evidence → Rule Engine → Hypotheses
    → Decision Rules → Selected Root Cause → LLM → Explanation + Fix + PR
@@ -53,14 +57,19 @@ python3 web_app.py            # http://127.0.0.1:5000
 
 | متغير البيئة | الافتراضي | المعنى |
 |---|---|---|
-| `AUTORCA_WEB_HOST` | `127.0.0.1` | عنوان الاستماع. أي عنوان غير محلي يتطلب توكن وقائمة جذور. |
-| `AUTORCA_WEB_TOKEN` | غير مضبوط | عند ضبطه، كل طلب إلى `/api/analyze` يتطلب `Authorization: Bearer <token>` أو `X-AutoRCA-Token`. |
-| `AUTORCA_ALLOWED_ROOTS` | غير مضبوط | قائمة مجلدات مفصولة بـ `:`؛ أي مسار خارجها يُرفض. إلزامية عند الاستماع على عنوان غير محلي. |
+| `AUTORCA_WEB_HOST` | `127.0.0.1` | عنوان الاستماع. |
+| `AUTORCA_WEB_PORT` | `5000` | منفذ الاستماع (`PORT` يعمل أيضًا). |
+| `AUTORCA_WEB_TOKEN` | غير مضبوط | توكن صريح؛ كل طلب يتطلب `Authorization: Bearer <token>` أو `X-AutoRCA-Token`. |
+| `AUTORCA_WEB_TOKEN_FILE` | غير مضبوط | ملف توكن محدد صراحة (0600)؛ غيابه خطأ عند البدء. |
+| `AUTORCA_ALLOWED_ROOTS` | **إلزامي** | قائمة مجلدات موجودة مفصولة بـ `:`؛ أي مسار خارجها يُرفض، والخادم يرفض البدء بدونها دائمًا حتى على loopback. |
+| `AUTORCA_HISTORY_DIR` | غير مضبوط (مغلق) | مسار مطلق لسجل تحقيقات اختياري: ملخصات منقحة فقط، آخر 200، مجلد 0700 وملف 0600. |
+| `AUTORCA_MAX_FILE_BYTES` | `8 MiB` | سقف حجم الملف الواحد؛ السقف الصلب 64 MiB وقيمة أكبر ترفض البدء. |
 | `AUTORCA_RATE_LIMIT` | `10` | أقصى عدد طلبات تحليل لكل عميل داخل النافذة. |
 | `AUTORCA_RATE_WINDOW_SECONDS` | `60` | طول النافذة الزمنية بالثواني. |
 
-الخادم يرفض البدء على عنوان غير محلي بدون `AUTORCA_WEB_TOKEN` و`AUTORCA_ALLOWED_ROOTS`،
-لأن نقطة التحليل تقرأ ملفات من القرص ويمكن أن تُنفق استدعاءً مدفوعًا لمزود الموديل.
+المصادر في الويب: traceback وdocker log وCI log وKubernetes pod/events
+وDocker events وkernel log، بمسار على الخادم أو رفع multipart في الذاكرة
+فقط (لا يُكتب على القرص أبدًا)، والمستودع اختياري عند تقديم أدلة.
 
 من Sprint 5 أصبح **التوكن والجذور إلزاميين دائمًا**، حتى على loopback. عند عدم
 ضبط `AUTORCA_WEB_TOKEN` يُولَّد توكن ويُكتب في ملف 0600، ويُطبع **مسار الملف
@@ -87,7 +96,6 @@ fallback إلى Fake أو نتيجة ثابتة في مسار التشغيل ا�
 شغّل المسار الحقيقي بعد ضبط الإعدادات في البيئة (لا تضع المفتاح في Git):
 
 ```bash
-export AUTORCA_LLM_PROVIDER=openai-compatible
 export AUTORCA_LLM_MODEL=<model-name>
 export AUTORCA_LLM_API_KEY=<secret>
 python3 -m cli.main analyze \
@@ -188,9 +196,9 @@ autorca/
 
 | الرمز | النوع | المصادر |
 |---|---|---|
-| FT001 | Missing Environment Variable | traceback, git diff, CI log, docker log |
-| FT002 | Missing Dependency | traceback, git diff |
-| FT003 | Port Conflict | docker log |
+| FT001 | Missing Environment Variable | traceback, git diff, CI log, docker log، وKubernetes logs لـ Node/Java/Go برسالة صريحة وإثبات تحطم الـ pod |
+| FT002 | Missing Dependency | traceback, git diff، وKubernetes logs لـ Node/Java/Go مع إثبات التحطم |
+| FT003 | Port Conflict | docker log، وKubernetes logs مع إثبات التحطم |
 | FT011 | Container Memory Limit OOM | docker events + kernel log، أو `--k8s-pod` |
 | FT012 | Image Pull Failure | `--k8s-pod` |
 | FT013 | Missing ConfigMap or Secret | `--k8s-pod` |
@@ -211,7 +219,7 @@ python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
 ~~~
 
 لا يشخّص إلا لو سطر OOM من النوع `CONSTRAINT_MEMCG` وحدث `die` بكود 137 لنفس الـ container خلال 5 ثوانٍ، وإلا يمتنع.
-مدعوم: cgroup v2 مع systemd driver. الويب لا يستقبل هذين المصدرين بعد.
+مدعوم: cgroup v2 مع systemd driver. الويب يستقبل المصدرين بمسار أو رفع.
 سجل الـ kernel قد يحتوي اسم الجهاز؛ احذفه قبل المشاركة.
 
 أكواد الخروج: `0` تشخيص، `2` امتناع، `1` فشل، `3` منصة غير مدعومة.
@@ -295,16 +303,17 @@ python -m collectors.k8s_collect <pod> -n <namespace> [--context C] [--repo /pat
 
 ## حالة المشروع والناقص
 
-- [ ] CI ثابت (اختبارا shutdown متذبذبان)
 - [x] Kubernetes: OOMKilled من `kubectl get pod -o json` (CrashLoopBackOff عرض، وسببه من الـ logs)
-- [x] مخرج JSON بدون LLM وتكامل GitHub Actions (وقوالب GitLab و Jenkins غير مجرّبة على runner)
-- [ ] تقرير كامل: provenance و severity والأدلة الناقصة والمناقضة والخطوات المقترحة
-- [ ] الويب: المصادر الجديدة ورفع الملفات وسجل التحقيقات
-- [ ] Correlation زمني عام (الموجود: OOM فقط)
-- [ ] دقة التشخيص: FT001 recall = 0.375 على corpus صغير
-- [ ] حوادث حقيقية أكثر في الـ corpus
-- [ ] قياسات أداء، وسجل العمليات الفرعية (TD-011)
-- [ ] Packaging و Docker image ودليل تشغيل ونشر
+- [x] Logs لـ Node/Java/Go والـ missing-env، بشرط إثبات تحطم الـ pod؛ الغامض يمتنع
+- [x] تقرير أوضح: الحكم أولًا، ثقة موسومة كوزن قاعدة، أدلة مناقضة وخطوة تالية حتمية
+- [x] الويب: كل المصادر بمسار أو رفع في الذاكرة، وسجل تحقيقات اختياري منقح
+- [x] مخرج JSON بدون LLM وتكامل GitHub Actions (قوالب GitLab و Jenkins غير مجرّبة على runner حقيقي بعد)
+- [x] قياسات أداء مؤرخة (`docs/PERFORMANCE.md`) وسجل العمليات الفرعية (TD-011)
+- [x] إصدار واحد المصدر 0.2.0 وCHANGELOG وصورة مثبّتة الـ digest بقائمة نسخ صريحة ودليل تشغيل (`docs/RUNBOOK.md`)
+- [ ] نشر الصورة على registry (الصورة تُبنى محليًا حاليًا، لم تُنشر بعد)
+- [ ] اختبار مستقل على أعطال حقيقية من خارج الـ corpus (63 حادثة؛ تشخيص صحيح 37، امتناع خاطئ 0.1395، تشخيص خاطئ صفر)
+- [ ] Correlation زمني عام عبر الخدمات (الموجود: OOM وربط log الـ pod بتحطمه)
+- [ ] FT004-FT006 وFT008: معرَّفة في Taxonomy فقط، بلا تشخيص بعد
 
 ## الترخيص
 
