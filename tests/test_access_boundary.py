@@ -13,6 +13,9 @@ tests/test_access_boundary.py
     ما المواصفات بتسمح.
   * collectors/git_collector.py — subprocess لتشغيل git (5D).
   * web_app.py — os.open على ملف التوكن فقط (5B/5E).
+  * web/history.py — مخزن سجل التحقيقات الاختياري فقط (Wave 4c):
+    append/read/prune لملف JSONL الخاص به تحت AUTORCA_HISTORY_DIR
+    بصلاحيات 0600، وسجلات ملخصة منقّاة فقط.
   * pipeline.py — قراءة ملفات الإعداد الثابتة (rules/taxonomy). الملف ده
     ممنوع يتغير في Sprint 5 (المواصفات §5.2)، فبيتسجل كاستثناء معروف بدل
     ما يتعدل.
@@ -41,6 +44,7 @@ ALLOWED_FILES = {
     "llm/openai_client.py": "عميل الموديل (مسموح في المواصفات)",
     "collectors/git_collector.py": "subprocess لتشغيل git (5D)",
     "web_app.py": "os.open على ملف التوكن فقط (5B)",
+    "web/history.py": "opt-in redacted investigation history store only (Wave 4c): append/read/prune its own JSONL under AUTORCA_HISTORY_DIR, 0600",
     "pipeline.py": "قراءة ملفات الإعداد الثابتة — ممنوع يتغير (§5.2)",
     "real_scenarios.py": "سجل السيناريوهات: subprocess لتشغيل تطبيقات الاختبار",
 }

@@ -63,6 +63,7 @@ from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_structure, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from validation.final_rca_validator import FinalRCAValidationError
+from web.history import HistoryError, HistoryStore, is_valid_history_id
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 STATIC_ROOT = PROJECT_ROOT / "web" / "static"
@@ -71,6 +72,14 @@ TAXONOMY = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 MAX_REQUEST_BYTES = 64 * 1024
+# Wave 4b: multipart upload ceiling. The whole request body (all parts)
+# must fit in 32 MiB; each uploaded file must also fit the per-file cap
+# (settings.max_file_bytes, default 8 MiB). Enforced before and during
+# the body read, never after an unbounded read.
+MAX_UPLOAD_TOTAL_BYTES = 32 * 1024 * 1024
+MAX_MULTIPART_PARTS = 16
+MAX_MULTIPART_HEADER_BYTES = 8 * 1024
+MAX_MULTIPART_FIELD_BYTES = 16 * 1024
 READ_TIMEOUT_SECONDS = 10
 MAX_CONCURRENT_ANALYSES = 8
 # ميزانية الطلب الواحد كاملة، ومنها بيتخصم وقت الـLLM.
@@ -132,6 +141,10 @@ class WebSettings:
     rate_window_seconds: int = 60
     allowed_roots: Tuple[Path, ...] = ()
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES
+    # Wave 4c: investigation history is opt-in. None (the default) means
+    # off: nothing is stored and no file is created. Set only via
+    # AUTORCA_HISTORY_DIR (absolute path); see web/history.py.
+    history_dir: Optional[Path] = None
 
     @property
     def is_loopback(self) -> bool:
@@ -167,6 +180,13 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> WebSettings:
             f"AUTORCA_MAX_FILE_BYTES must be {MAX_FILE_BYTES_CEILING} or less "
             f"(the hard ceiling), got {max_file_bytes}."
         )
+    history_raw = (env.get("AUTORCA_HISTORY_DIR") or "").strip()
+    history_dir = Path(history_raw).expanduser() if history_raw else None
+    if history_dir is not None and not history_dir.is_absolute():
+        raise AnalysisRequestError(
+            "AUTORCA_HISTORY_DIR must be an absolute path, or unset to "
+            "keep history off."
+        )
     roots_raw = env.get("AUTORCA_ALLOWED_ROOTS") or ""
     allowed_roots = tuple(
         Path(part).expanduser().resolve()
@@ -180,6 +200,7 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> WebSettings:
         rate_window_seconds=rate_window,
         allowed_roots=allowed_roots,
         max_file_bytes=max_file_bytes,
+        history_dir=history_dir,
     )
 
 
@@ -399,37 +420,419 @@ def resolve_commit_field(payload: dict) -> Optional[str]:
         raise AnalysisRequestError(str(exc)) from exc
 
 
+# Wave 4a: every file-evidence field the web API accepts, mapped to its
+# engine source. All of them are server paths read through the same
+# _read_source / AccessPolicy path; test_output is deliberately absent
+# (no extractor registers for it, so a field would be dishonest support).
+SOURCE_FIELDS = (
+    ("traceback", "traceback"),
+    ("docker_log", "docker_output"),
+    ("ci_log", "ci_log"),
+    ("k8s_pod", "k8s_pod"),
+    ("k8s_events", "k8s_events"),
+    ("docker_events", "docker_events"),
+    ("kernel_log", "kernel_log"),
+)
+
+
+# Wave 4b: upload field name -> source field it supplies. The client
+# declares what the content is by choosing the field; the filename and
+# any part Content-Type are never trusted for classification.
+UPLOAD_FIELDS = {f"{field}_file": field for field, _ in SOURCE_FIELDS}
+_SCALAR_FIELDS = {"repo", "environment", "commit", "full_name", "no_diff"} | {
+    field for field, _ in SOURCE_FIELDS
+}
+_ARCHIVE_SUFFIXES = (
+    ".zip", ".tar", ".tgz", ".tar.gz", ".gz", ".bz2", ".xz", ".7z",
+    ".rar", ".zst", ".lz4", ".cab", ".iso", ".dmg", ".jar", ".war", ".ear",
+)
+_ARCHIVE_MAGIC = (
+    b"PK\x03\x04", b"PK\x05\x06", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00",
+    b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x28\xb5\x2f\xfd",
+)
+_BOUNDARY_RE = re.compile(r"^[A-Za-z0-9'()+_,\-./:=? ]{1,70}$")
+_FIELD_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _multipart_boundary(content_type: str) -> Optional[bytes]:
+    """Boundary bytes from a multipart/form-data Content-Type, or None."""
+    parts = [part.strip() for part in (content_type or "").split(";")]
+    if not parts or parts[0].lower() != "multipart/form-data":
+        return None
+    for part in parts[1:]:
+        if part.lower().startswith("boundary="):
+            boundary = part[len("boundary="):].strip().strip('"')
+            if _BOUNDARY_RE.match(boundary) and not boundary.endswith(" "):
+                return boundary.encode("ascii")
+            return None
+    return None
+
+
+def _disposition_params(value: str) -> Optional[Dict[str, str]]:
+    """Parse `form-data; name="x"; filename="y"`; None if malformed.
+
+    The filename is returned only so the caller can refuse archives by
+    extension and detect the browser's empty-file part. It is never
+    used as a path, never logged, and never echoed in an error.
+    """
+    segments = value.split(";")
+    if not segments or segments[0].strip().lower() != "form-data":
+        return None
+    params: Dict[str, str] = {}
+    for segment in segments[1:]:
+        if "=" not in segment:
+            return None
+        key, _, raw = segment.partition("=")
+        key = key.strip().lower()
+        raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
+            raw = raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        if key in params:
+            return None
+        params[key] = raw
+    return params
+
+
+def _decode_upload(field: str, filename: str, data: bytes, max_file_bytes: int) -> str:
+    """Validate one uploaded evidence file and return its text.
+
+    Evidence is text/JSON: binary content and archives are refused, not
+    extracted or guessed at. Oversize is ResourceTooLarge (413), the
+    same as an oversized path-read file.
+    """
+    if len(data) > max_file_bytes:
+        raise ResourceTooLarge(f"upload field {field} exceeds the per-file cap")
+    if not data.strip():
+        raise AnalysisRequestError("The uploaded source file is empty.")
+    lowered = filename.lower()
+    if lowered.endswith(_ARCHIVE_SUFFIXES) or data.startswith(_ARCHIVE_MAGIC) \
+            or data[257:262] == b"ustar":
+        raise AnalysisRequestError(
+            "Archive uploads are not accepted. Upload the extracted text "
+            "evidence file itself."
+        )
+    if b"\x00" in data:
+        raise AnalysisRequestError(
+            "The uploaded file looks binary. Evidence must be a text or JSON file."
+        )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AnalysisRequestError(
+            "The uploaded file is not UTF-8 text. Evidence must be a text "
+            "or JSON file."
+        ) from None
+    controls = sum(
+        1 for char in text
+        if (ord(char) < 32 and char not in "\t\n\r\f\v\x1b") or ord(char) == 127
+    )
+    if controls > max(16, len(text) // 100):
+        raise AnalysisRequestError(
+            "The uploaded file looks binary. Evidence must be a text or JSON file."
+        )
+    return text
+
+
+def parse_multipart_form(
+    body: bytes, boundary: bytes, max_file_bytes: int
+) -> Tuple[dict, Dict[str, str]]:
+    """Parse a bounded multipart body into (scalar payload, uploads).
+
+    uploads maps source field -> decoded text, held in memory only.
+    Unknown or duplicate fields are 400: one source, one origin, no
+    silent precedence. The body was already size-capped while reading;
+    part count, part headers, and scalar fields are capped here too.
+    """
+    delimiter = b"--" + boundary
+    if not body.startswith(delimiter):
+        raise AnalysisRequestError("The upload body is not valid multipart data.")
+    payload: dict = {}
+    uploads: Dict[str, str] = {}
+    seen = set()
+    pos = len(delimiter)
+    for _ in range(MAX_MULTIPART_PARTS + 1):
+        if body[pos:pos + 2] == b"--":
+            if body[pos + 2:].strip(b"\r\n \t"):
+                raise AnalysisRequestError("The upload body is not valid multipart data.")
+            return payload, uploads
+        if body[pos:pos + 2] == b"\r\n":
+            pos += 2
+        elif body[pos:pos + 1] == b"\n":
+            pos += 1
+        else:
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        header_end = body.find(b"\r\n\r\n", pos, pos + MAX_MULTIPART_HEADER_BYTES)
+        separator = 4
+        if header_end < 0:
+            header_end = body.find(b"\n\n", pos, pos + MAX_MULTIPART_HEADER_BYTES)
+            separator = 2
+        if header_end < 0:
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        disposition = None
+        for line in body[pos:header_end].decode("utf-8", "replace").splitlines():
+            name, colon, value = line.partition(":")
+            if not colon:
+                raise AnalysisRequestError("The upload body is not valid multipart data.")
+            if name.strip().lower() == "content-disposition":
+                if disposition is not None:
+                    raise AnalysisRequestError("The upload body is not valid multipart data.")
+                disposition = value.strip()
+        params = _disposition_params(disposition or "")
+        if not params or not _FIELD_NAME_RE.match(params.get("name", "")):
+            raise AnalysisRequestError("The upload body is not valid multipart data.")
+        field = params["name"]
+        if field in seen:
+            raise AnalysisRequestError("Duplicate form fields are not accepted.")
+        seen.add(field)
+        content_start = header_end + separator
+        crlf_next = body.find(b"\r\n" + delimiter, content_start)
+        lf_next = body.find(b"\n" + delimiter, content_start)
+        candidates = [index for index in (crlf_next, lf_next) if index >= 0]
+        if not candidates:
+            raise AnalysisRequestError("The upload body is incomplete.")
+        content_end = min(candidates)
+        content = body[content_start:content_end]
+        pos = content_end + (2 if body[content_end:content_end + 2] == b"\r\n" else 1) \
+            + len(delimiter)
+        if field in UPLOAD_FIELDS:
+            filename = params.get("filename")
+            if filename is None:
+                raise AnalysisRequestError("Uploaded evidence must be sent as a file part.")
+            if filename == "" and not content:
+                continue  # browser file input with nothing chosen
+            uploads[UPLOAD_FIELDS[field]] = _decode_upload(
+                field, filename, content, max_file_bytes
+            )
+        elif field in _SCALAR_FIELDS:
+            if "filename" in params:
+                raise AnalysisRequestError("That field must be sent as a text value.")
+            if len(content) > MAX_MULTIPART_FIELD_BYTES:
+                raise AnalysisRequestError("A form field is too large.")
+            try:
+                value = content.decode("utf-8")
+            except UnicodeDecodeError:
+                raise AnalysisRequestError("Form fields must be UTF-8 text.") from None
+            if field == "no_diff":
+                lowered = value.strip().lower()
+                if lowered not in {"true", "false"}:
+                    raise AnalysisRequestError(
+                        "The no_diff field must be true or false."
+                    )
+                payload[field] = lowered == "true"
+            else:
+                payload[field] = value
+        else:
+            raise AnalysisRequestError("Unknown form field.")
+    raise AnalysisRequestError("Too many form fields.")
+
+
+def resolve_path_field(payload: dict, field: str) -> str:
+    """Strict path-field contract, mirroring resolve_commit_field:
+
+    absent / null / empty string -> "" (not supplied); a string -> stripped;
+    any other type -> AnalysisRequestError (400). No implicit str() coercion.
+    """
+    raw = payload.get(field)
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise AnalysisRequestError(
+            f"The {field} field must be a string path, not {type(raw).__name__}."
+        )
+    return raw.strip()
+
+
+def resolve_text_field(payload: dict, field: str) -> str:
+    """Strict typing for repo/environment/full_name: string or absent/null."""
+    raw = payload.get(field)
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise AnalysisRequestError(
+            f"The {field} field must be a string, not {type(raw).__name__}."
+        )
+    return raw.strip()
+
+
 def analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
     deadline: Optional[Deadline] = None,
+    uploads: Optional[Dict[str, str]] = None,
 ) -> dict:
     """
     حد التنقية الخامس: أي رد بيرجع من الـ API بيتنقى قبل ما يتسلسل، حتى لو
     سر وصل من مصدر لم يمر على تنقية المصادر (أو أعاده الموديل في الشرح).
+
+    `uploads` is source field -> already-validated text held in memory
+    (Wave 4b). It is never written to disk and no filename reaches here.
+
+    Wave 4c: when history is enabled (settings.history_dir), one
+    redacted summary record is stored after redaction. A storage
+    failure is reported in the response flag and never discards the
+    deterministic decision. When history is off, the response shape is
+    unchanged and nothing is written anywhere.
     """
-    return redact_structure(_analyze_incident(payload, settings, deadline=deadline))
+    result = redact_structure(
+        _analyze_incident(payload, settings, deadline=deadline, uploads=uploads)
+    )
+    resolved = settings or AutoRCAHandler.settings
+    if resolved.history_dir is not None:
+        result["history"] = _record_history(resolved, result, payload, uploads)
+        result = redact_structure(result)
+    return result
+
+
+def _history_source_kinds(payload: dict, uploads: Optional[Dict[str, str]]) -> list:
+    """Source kinds supplied, by field name only. Never paths/content."""
+    kinds = []
+    if isinstance(payload.get("repo"), str) and payload["repo"].strip():
+        if payload.get("no_diff") is not True:
+            kinds.append("git_diff")
+    uploaded = uploads or {}
+    for field, _source_name in SOURCE_FIELDS:
+        supplied = field in uploaded or (
+            isinstance(payload.get(field), str) and payload[field].strip()
+        )
+        if supplied:
+            kinds.append(field)
+    return kinds
+
+
+def _history_record(result: dict, payload: dict, uploads) -> dict:
+    """Whitelist summary of the already-redacted response.
+
+    Deliberately excludes: raw evidence and raw_reference text,
+    repository/commit/branch, source paths, the token, and all LLM
+    output. Extraction failures keep kind/source/error type only; the
+    free-text message is not stored.
+    """
+    deterministic = result.get("deterministic") or {}
+    candidates = [
+        {
+            "id": candidate.get("id"),
+            "failure_type_id": candidate.get("failure_type_id"),
+            "label": candidate.get("label"),
+            "score": candidate.get("score"),
+            "score_kind": candidate.get("score_kind"),
+            "status": candidate.get("status"),
+        }
+        for candidate in (deterministic.get("candidates") or [])[:20]
+        if isinstance(candidate, dict)
+    ]
+    selected = next(
+        (c for c in candidates if c.get("status") == "selected"), None
+    )
+    explanation = deterministic.get("explanation")
+    return {
+        "id": secrets.token_urlsafe(18),
+        "recorded_at": datetime.now(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z"),
+        "environment": deterministic.get("environment"),
+        "sources": _history_source_kinds(payload, uploads),
+        "status": deterministic.get("status"),
+        "reason_code": deterministic.get("reason_code"),
+        "root_cause": deterministic.get("root_cause"),
+        "failure_type_id": selected.get("failure_type_id") if selected else None,
+        "confidence": deterministic.get("confidence"),
+        "confidence_kind": deterministic.get("confidence_kind"),
+        "severity": deterministic.get("severity"),
+        "explanation": explanation[:500] if isinstance(explanation, str) else None,
+        "evidence_summary": [
+            {
+                "id": item.get("id"),
+                "source": item.get("source"),
+                "polarity": item.get("polarity"),
+                "classification_rule_id": item.get("classification_rule_id"),
+            }
+            for item in (deterministic.get("evidence_summary") or [])[:100]
+            if isinstance(item, dict)
+        ],
+        "candidates": candidates,
+        "extraction_failures": [
+            {
+                "extractor_id": failure.get("extractor_id"),
+                "source": failure.get("source"),
+                "error_type": failure.get("error_type"),
+            }
+            for failure in (deterministic.get("extraction_failures") or [])[:20]
+            if isinstance(failure, dict)
+        ],
+    }
+
+
+def _record_history(settings, result: dict, payload: dict, uploads) -> dict:
+    """Best-effort history write. Failure never loses the diagnosis."""
+    try:
+        record = redact_structure(_history_record(result, payload, uploads))
+        record_id = HistoryStore(settings.history_dir).append(record)
+    except Exception as exc:  # noqa: BLE001 - diagnosis must survive storage
+        LOG.warning("history write failed type=%s", type(exc).__name__)
+        return {"enabled": True, "stored": False, "id": None}
+    return {"enabled": True, "stored": True, "id": record_id}
 
 
 def _analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
     deadline: Optional[Deadline] = None,
+    uploads: Optional[Dict[str, str]] = None,
 ) -> dict:
     settings = settings or AutoRCAHandler.settings
 
-    repo = str(payload.get("repo", "")).strip()
-    environment = str(payload.get("environment", "")).strip()
-    if not repo:
-        raise AnalysisRequestError("A real Git repository path is required.")
+    repo = resolve_text_field(payload, "repo")
+    environment = resolve_text_field(payload, "environment")
+    resolve_text_field(payload, "full_name")  # strict typing; value read later
+    no_diff = payload.get("no_diff", False)
+    if not isinstance(no_diff, bool):
+        raise AnalysisRequestError(
+            f"The no_diff field must be a boolean, not {type(no_diff).__name__}."
+        )
+    source_paths = {field: resolve_path_field(payload, field)
+                    for field, _ in SOURCE_FIELDS}
+    uploaded = dict(uploads or {})
+    if set(uploaded) - {field for field, _ in SOURCE_FIELDS}:
+        raise AnalysisRequestError("Unknown uploaded evidence field.")
+    for field in uploaded:
+        if source_paths.get(field):
+            raise AnalysisRequestError(
+                f"The {field} source was given both as a server path and "
+                "as an upload. Provide one or the other."
+            )
+    if not repo and not any(source_paths.values()) and not uploaded:
+        raise AnalysisRequestError(
+            "No incident data collected. Provide a real Git repository path "
+            "or evidence files by path or upload (traceback, logs, "
+            "Kubernetes pod/events)."
+        )
     if environment not in {"local", "staging", "production"}:
         raise AnalysisRequestError("Environment must be local, staging, or production.")
 
     # قيمة الـ commit بتتحقق هنا قبل أي استخدام (حتى مع no_diff، لأنها
     # بتظهر في التقرير) — مدخل غير صالح بيرجع 400 برسالة واضحة، مش diff فاضي.
     commit_input = resolve_commit_field(payload)
+    if commit_input is not None and not repo:
+        raise AnalysisRequestError(
+            "The commit field requires a Git repository path; "
+            "leave it out when analyzing evidence files only."
+        )
 
     with _request_policy(settings) as policy:
+        if not repo:
+            # Wave 4a: evidence files only — no repo, no git diff. Every
+            # source still goes through the same AccessPolicy read path.
+            return _analyze_authorized(
+                payload=payload,
+                policy=policy,
+                repo="",
+                environment=environment,
+                commit_input=None,
+                repo_dir=None,
+                source_paths=source_paths,
+                uploaded_sources=uploaded,
+                deadline=deadline,
+            )
         # مسار المستودع بيتحوّل لكائن مفوّض واحد — مفيش مسار خام بيعدّي.
         repo_dir = policy.open_dir(repo)
         # الـfd بتاع الدليل المفوّض بيتقفل في كل المسارات — نجاح أو رفض.
@@ -441,6 +844,8 @@ def _analyze_incident(
                 environment=environment,
                 commit_input=commit_input,
                 repo_dir=repo_dir,
+                source_paths=source_paths,
+                uploaded_sources=uploaded,
                 deadline=deadline,
             )
         finally:
@@ -455,18 +860,22 @@ def _analyze_authorized(
     environment: str,
     commit_input: Optional[str],
     repo_dir,
+    source_paths: Optional[Dict[str, str]] = None,
+    uploaded_sources: Optional[Dict[str, str]] = None,
     deadline: Optional[Deadline] = None,
 ) -> dict:
-    """جسم التحليل بعد ما المستودع بقى دليلًا مفوّضًا. الـfd مملوك للمستدعي."""
-    try:
-        git = GitCollector(repo_dir)
-    except GitCollectorError:
-        raise AnalysisRequestError(
-            "The repository path is not a readable Git repository."
-        ) from None
+    """جسم التحليل بعد تفويض المسارات. repo_dir=None يعني أدلة ملفات بس."""
+    git = None
+    if repo_dir is not None:
+        try:
+            git = GitCollector(repo_dir)
+        except GitCollectorError:
+            raise AnalysisRequestError(
+                "The repository path is not a readable Git repository."
+            ) from None
 
     sources: Dict[str, str] = {}
-    if not payload.get("no_diff", False):
+    if git is not None and not payload.get("no_diff", False):
         try:
             sources["git_diff"] = git.collect_diff(commit=commit_input, deadline=deadline)
         except GitRefValidationError as exc:
@@ -475,30 +884,40 @@ def _analyze_authorized(
             # A repository may have no commit yet; other real files can still be used.
             pass
 
-    source_fields = (
-        ("traceback", "traceback"),
-        ("docker_log", "docker_output"),
-        ("ci_log", "ci_log"),
-    )
-    for field, source_name in source_fields:
-        raw_path = str(payload.get(field, "")).strip()
+    if source_paths is None:
+        source_paths = {field: resolve_path_field(payload, field)
+                        for field, _ in SOURCE_FIELDS}
+    uploaded_sources = uploaded_sources or {}
+    for field, source_name in SOURCE_FIELDS:
+        if field in uploaded_sources:
+            # In-memory upload: same standing as path-read text, same
+            # extractors, same redaction. Nothing was written to disk.
+            sources[source_name] = uploaded_sources[field]
+            continue
+        raw_path = source_paths.get(field, "")
         if not raw_path:
             continue
         sources[source_name] = _read_source(policy, raw_path)
 
     if not sources:
         raise AnalysisRequestError(
-            "No incident data collected. Provide a real traceback/log path or allow Git diff collection."
+            "No incident data collected. Provide a real Git repository path "
+            "or evidence files by path or upload (traceback, logs, "
+            "Kubernetes pod/events)."
         )
 
-    try:
-        commit_sha = commit_input or git.resolve_commit_sha(deadline=deadline)
-    except GitCollectorError:
-        commit_sha = "unknown"
-    try:
-        branch = git.resolve_branch()
-    except GitCollectorError:
-        branch = "unknown"
+    if git is None:
+        commit_sha = None
+        branch = None
+    else:
+        try:
+            commit_sha = commit_input or git.resolve_commit_sha(deadline=deadline)
+        except GitCollectorError:
+            commit_sha = "unknown"
+        try:
+            branch = git.resolve_branch()
+        except GitCollectorError:
+            branch = "unknown"
 
     pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
     result = pipeline.run(
@@ -510,9 +929,12 @@ def _analyze_authorized(
         "environment": environment,
         "commit_sha": commit_sha,
         "branch": branch,
-        "repository": str(payload.get("full_name", "")).strip() or Path(repo).name,
+        "repository": resolve_text_field(payload, "full_name")
+        or (Path(repo).name if repo else None),
         "root_cause": selected.label if selected else None,
         "confidence": pipeline.compute_confidence(selected.score) if selected else None,
+        # Wave 3 alignment: confidence is a rule weight, not a probability.
+        "confidence_kind": "rule_weight" if selected else None,
         "severity": (
             pipeline.resolve_severity(
                 selected.failure_type_id,
@@ -531,6 +953,7 @@ def _analyze_authorized(
                 "failure_type_id": hypothesis.failure_type_id,
                 "label": hypothesis.label,
                 "score": hypothesis.score,
+                "score_kind": "rule_weight",
                 "status": hypothesis.status,
             }
             for hypothesis in result.hypotheses
@@ -570,9 +993,9 @@ def _analyze_authorized(
         all_hypotheses=result.hypotheses,
         evidence_list=result.evidence_list,
         repository_context=RepositoryContext(
-            full_name=deterministic["repository"],
-            branch=branch,
-            commit_sha=commit_sha,
+            full_name=deterministic["repository"] or "unknown",
+            branch=branch or "unknown",
+            commit_sha=commit_sha or "unknown",
             environment=environment,
         ),
         diff_source=sources.get("git_diff"),
@@ -659,7 +1082,9 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
-        if path == "/":
+        if path == "/api/history" or path.startswith("/api/history/"):
+            self._handle_history(path)
+        elif path == "/":
             self._serve_static("index.html")
         elif path in {"/app.js", "/styles.css"}:
             self._serve_static(path.lstrip("/"))
@@ -669,6 +1094,70 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self.end_headers()
         else:
             self._send_json({"error": "Not found"}, 404)
+
+    def _handle_history(self, path: str) -> None:
+        """Token-gated history reads. Same check order as analyze:
+        Host (421), Origin (403), auth (401), rate limit (429)."""
+        if not self._host_allowed():
+            self._send_json({"error": "Unexpected Host header."}, 421)
+            return
+        if not self._origin_allowed():
+            self._send_json(
+                {"error": "Cross-origin requests are not allowed."}, 403
+            )
+            return
+        settings = self.settings
+        if not token_matches(self._provided_token(), settings):
+            self._send_json(
+                {"error": "This server requires an access token. Open the URL printed at startup, or paste the token from the token file."},
+                401,
+                extra_headers={"WWW-Authenticate": 'Bearer realm="AutoRCA"'},
+            )
+            return
+        allowed, retry_after = self.limiter.hit(
+            f"history:{self.client_address[0] if self.client_address else 'unknown'}",
+            settings.rate_limit,
+            settings.rate_window_seconds,
+        )
+        if not allowed:
+            self._send_json(
+                {"error": "Too many requests from this client. Wait a moment and try again."},
+                429,
+                extra_headers={"Retry-After": str(int(retry_after) + 1)},
+            )
+            return
+        if settings.history_dir is None:
+            self._send_json(
+                {"error": "History is not enabled on this server."}, 404
+            )
+            return
+        store = HistoryStore(settings.history_dir)
+        try:
+            if path == "/api/history":
+                records = store.list_records()
+                self._send_json(
+                    redact_structure(
+                        {"history_enabled": True, "records": records}
+                    ),
+                    200,
+                )
+                return
+            record_id = path[len("/api/history/"):]
+            record = (
+                store.get_record(record_id)
+                if is_valid_history_id(record_id)
+                else None
+            )
+            if record is None:
+                self._send_json({"error": "History record not found."}, 404)
+                return
+            self._send_json(
+                redact_structure({"history_enabled": True, "record": record}),
+                200,
+            )
+        except HistoryError as exc:
+            LOG.warning("history read failed type=%s", type(exc).__name__)
+            self._send_json({"error": "History could not be read."}, 500)
 
     def do_POST(self) -> None:
         if urlparse(self.path).path != "/api/analyze":
@@ -682,8 +1171,22 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         if not self._origin_allowed():
             self._send_json({"error": "Cross-origin requests are not allowed."}, 403)
             return
-        if not self._content_type_allowed():
-            self._send_json({"error": "Content-Type must be application/json."}, 415)
+        content_kind = self._content_type_kind()
+        if content_kind is None:
+            self._send_json(
+                {"error": "Content-Type must be application/json or "
+                          "multipart/form-data."},
+                415,
+            )
+            return
+        boundary = (
+            _multipart_boundary(self.headers.get("Content-Type") or "")
+            if content_kind == "multipart" else None
+        )
+        if content_kind == "multipart" and boundary is None:
+            self._send_json(
+                {"error": "Multipart requests need a valid boundary."}, 415
+            )
             return
 
         settings = self.settings
@@ -708,11 +1211,28 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             )
             return
 
+        # A lying or ambiguous length is refused, never guessed at:
+        # duplicate Content-Length or any Transfer-Encoding (chunked
+        # included) does not reach the body read.
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._send_json({"error": "Transfer-Encoding is not accepted."}, 400)
+            return
+        lengths = self.headers.get_all("Content-Length") or []
+        if len(lengths) > 1:
+            self._send_json({"error": "Duplicate Content-Length is not accepted."}, 400)
+            return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
+            length = int(lengths[0]) if lengths else 0
         except ValueError:
-            length = 0
-        if length > MAX_REQUEST_BYTES:
+            length = -1
+        if length < 0 or (content_kind == "multipart" and length == 0):
+            self._send_json({"error": "A valid Content-Length is required."}, 400)
+            return
+        request_cap = (
+            MAX_UPLOAD_TOTAL_BYTES if content_kind == "multipart"
+            else MAX_REQUEST_BYTES
+        )
+        if length > request_cap:
             self._send_json({"error": "Request is too large."}, 413)
             return
 
@@ -742,7 +1262,7 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return
         self._enter_active()
         try:
-            self._handle_analysis(length)
+            self._handle_analysis(length, content_kind, boundary)
         finally:
             self._leave_active()
             self.concurrency.release()
@@ -775,11 +1295,37 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _handle_analysis(self, length: int) -> None:
+    def _handle_analysis(
+        self, length: int, content_kind: str = "json",
+        boundary: Optional[bytes] = None,
+    ) -> None:
         deadline = Deadline.start(REQUEST_BUDGET_SECONDS, cancel_event=self.cancel_requested)
+        request_cap = (
+            MAX_UPLOAD_TOTAL_BYTES if content_kind == "multipart"
+            else MAX_REQUEST_BYTES
+        )
         try:
             self.connection.settimeout(READ_TIMEOUT_SECONDS)
-            body = self.rfile.read(length) if length else b"{}"
+            # Capped while reading: chunks accumulate only up to the
+            # declared length, which was already checked against the cap.
+            # A body shorter than declared is incomplete, never padded.
+            chunks = []
+            received = 0
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    self._send_json(
+                        {"error": "The request body was incomplete."}, 400
+                    )
+                    return
+                chunks.append(chunk)
+                received += len(chunk)
+                remaining -= len(chunk)
+                if received > request_cap:
+                    self._send_json({"error": "Request is too large."}, 413)
+                    return
+            body = b"".join(chunks) if chunks else b"{}"
         except (socket.timeout, TimeoutError):
             self._send_json({"error": "The request body was not received in time."}, 408)
             return
@@ -788,10 +1334,18 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            payload = json.loads(body or b"{}")
-            if not isinstance(payload, dict):
-                raise AnalysisRequestError("The request body must be a JSON object.")
-            result = analyze_incident(payload, self.settings, deadline=deadline)
+            if content_kind == "multipart":
+                payload, uploads = parse_multipart_form(
+                    body, boundary or b"", self.settings.max_file_bytes
+                )
+                result = analyze_incident(
+                    payload, self.settings, deadline=deadline, uploads=uploads
+                )
+            else:
+                payload = json.loads(body or b"{}")
+                if not isinstance(payload, dict):
+                    raise AnalysisRequestError("The request body must be a JSON object.")
+                result = analyze_incident(payload, self.settings, deadline=deadline)
             # الامتناع تحليل ناجح (200). فشل التحليل نفسه (استخلاص ما اكتملش)
             # هو الحالة الوحيدة اللي بتاخد 5xx من مسار التحليل. و504 محجوز
             # لحالة واحدة: الميزانية خلصت قبل ما القرار الحتمي يتكوّن.
@@ -869,8 +1423,15 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         return origin_netloc == _host_name(host_header).lower()
 
     def _content_type_allowed(self) -> bool:
+        return self._content_type_kind() is not None
+
+    def _content_type_kind(self) -> Optional[str]:
         raw = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        return raw == "application/json"
+        if raw == "application/json":
+            return "json"
+        if raw == "multipart/form-data":
+            return "multipart"
+        return None
 
     def _security_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -1164,6 +1725,18 @@ def main() -> int:
     print(f"Platform: {platform_name} (Linux is fully supported; macOS is best-effort).", flush=True)
     print(f"Allowed roots: {', '.join(roots)}", flush=True)
     print(f"Max file size: {settings.max_file_bytes} bytes", flush=True)
+    if settings.history_dir is not None:
+        print(
+            f"History: on, redacted summaries only in {settings.history_dir} "
+            "(directory 0700, file 0600, last 200 records)",
+            flush=True,
+        )
+    else:
+        print(
+            "History: off (set AUTORCA_HISTORY_DIR to an absolute path to "
+            "store redacted investigation summaries)",
+            flush=True,
+        )
     if token_path is not None:
         print(f"Web token file: {token_path} (mode 0600; the token itself is never printed)", flush=True)
     print(
