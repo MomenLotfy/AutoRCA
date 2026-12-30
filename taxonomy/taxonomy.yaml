@@ -82,7 +82,7 @@ failure_types:
     category: runtime
     label: "Import Error"
     description: "فشل استيراد وحدة برمجية موجودة بسبب خطأ في المسار أو الإصدار"
-    status: planned
+    status: implemented
     default_severity: high
     tags: [runtime, configuration]
     examples:
@@ -124,9 +124,9 @@ failure_types:
   - id: FT008
     type: missing_secret
     category: security
-    label: "Missing Secret"
-    description: "سر (Secret) مطلوب غير معرّف في بيئة الـ CI/CD"
-    status: planned
+    label: "Missing Required Input/Secret"
+    description: "مدخل مطلوب في CI/CD لم يُقدَّم؛ رسالة GitHub Actions لا تفرّق بين سر ومدخل عادي، والتشخيص يقول ذلك صراحة"
+    status: implemented
     default_severity: critical
     tags: [ci, security, configuration]
     examples:

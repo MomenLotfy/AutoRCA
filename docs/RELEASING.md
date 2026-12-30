@@ -23,7 +23,7 @@ release with a changelog entry saying so plainly.
 2. Full test suite green and evaluation gate with no diff, unless
    the release intentionally transitions the baseline (separate
    commit, archived baseline, recorded hashes, as before).
-3. Language and hard labs: 14/14 and 8/8, zero WRONG, or the misses
+3. Language and hard labs: 15/15 and 8/8, zero WRONG, or the misses
    inspected and recorded as collection timing, not attributed.
 4. Merge to main and push; wait for green CI on main.
 5. The owner creates and pushes the annotated tag. Tagging is an

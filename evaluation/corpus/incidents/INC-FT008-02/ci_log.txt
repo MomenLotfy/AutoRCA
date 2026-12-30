@@ -1,0 +1,42 @@
+﻿2026-12-30T19:16:52.3811043Z Current runner version: '2.338.2'
+2026-12-30T19:16:52.3849498Z ##[group]Runner Image Provisioner
+2026-12-30T19:16:52.3850987Z Hosted Compute Agent
+2026-12-30T19:16:52.3852014Z Version: 20261207.648
+2026-12-30T19:16:52.3853355Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-30T19:16:52.3854731Z Build Date: 2026-12-07T12:11:09Z
+2026-12-30T19:16:52.3856015Z Worker ID: {1de6e907-8a6f-4f35-b5f4-61df4b4af07f}
+2026-12-30T19:16:52.3857393Z Region: eastus
+2026-12-30T19:16:52.3858321Z Cloud: Azure
+2026-12-30T19:16:52.3859358Z ##[endgroup]
+2026-12-30T19:16:52.3861878Z ##[group]Operating System
+2026-12-30T19:16:52.3863305Z Ubuntu
+2026-12-30T19:16:52.3864205Z 26.04.1
+2026-12-30T19:16:52.3865188Z LTS
+2026-12-30T19:16:52.3866102Z ##[endgroup]
+2026-12-30T19:16:52.3867113Z ##[group]Runner Image
+2026-12-30T19:16:52.3868246Z Image: ubuntu-26.04
+2026-12-30T19:16:52.3869283Z Version: 20261214.36.1
+2026-12-30T19:16:52.3871293Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-30T19:16:52.3874676Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-30T19:16:52.3876484Z ##[endgroup]
+2026-12-30T19:16:52.3878524Z ##[group]GITHUB_TOKEN Permissions
+2026-12-30T19:16:52.3881292Z Contents: read
+2026-12-30T19:16:52.3882567Z Metadata: read
+2026-12-30T19:16:52.3883551Z ##[endgroup]
+2026-12-30T19:16:52.3886730Z Secret source: Actions
+2026-12-30T19:16:52.3888318Z Cache mode: write
+2026-12-30T19:16:52.3889691Z Prepare workflow directory
+2026-12-30T19:16:52.4413208Z Prepare all required actions
+2026-12-30T19:16:52.4487335Z Getting action download info
+2026-12-30T19:16:52.6785412Z Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+2026-12-30T19:16:52.9160384Z Complete job name: ft008-not-supplied
+﻿2026-12-30T19:16:53.0157520Z ##[group]Run actions/cache@v4
+2026-12-30T19:16:53.0158434Z with:
+2026-12-30T19:16:53.0158910Z   enableCrossOsArchive: false
+2026-12-30T19:16:53.0159460Z   fail-on-cache-miss: false
+2026-12-30T19:16:53.0160003Z   lookup-only: false
+2026-12-30T19:16:53.0160469Z   save-always: false
+2026-12-30T19:16:53.0161131Z ##[endgroup]
+2026-12-30T19:16:53.1401452Z ##[error]Input required and not supplied: key
+﻿2026-12-30T19:16:53.1585969Z Cleaning up orphan processes
+2026-12-30T19:16:53.1986469Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

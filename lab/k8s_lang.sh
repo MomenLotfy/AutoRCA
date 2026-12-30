@@ -38,6 +38,8 @@ items = [
     pod("go-refused", {}, go(["log", "net"], 'if _, e := net.Dial("tcp", "127.0.0.1:5432"); e != nil { log.Fatal(e) }')),
     pod("go-denied", user, go(["os"], 'if _, e := os.Create("/etc/autorca"); e != nil { panic(e) }')),
     pod("go-env", {}, go(["log", "os"], 'if os.Getenv("DATABASE_URL") == "" { log.Fatalf("missing required environment variable: DATABASE_URL") }')),
+    pod("py-import", {}, {"image": "python:3.12-slim",
+        "command": ["python3", "-c", "from collections import Mapping"]}),
 ]
 print(json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
 PY
@@ -68,5 +70,6 @@ for lang in node java go; do
   score $lang-denied permission_denied
   score $lang-env missing_environment_variable
 done
+score py-import import_error
 cd ~/autorca-recordings && rm -f ~/autorca-lang.zip && zip -qr ~/autorca-lang.zip lang && ls -lh ~/autorca-lang.zip
 echo "ALL DONE"
