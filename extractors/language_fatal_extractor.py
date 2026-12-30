@@ -234,6 +234,25 @@ def _go_candidate(lines: List[str], index: int) -> Optional[_Candidate]:
     return None
 
 
+def _finder_for_line(line: str):
+    """The only finder whose anchored patterns can match this line.
+
+    Node: ^Error: ...  Java: ^Exception in thread "..."
+    Go: ^panic: ... or a YYYY/MM/DD HH:MM:SS timestamp (log.Fatal /
+    refused); the slash shape is a necessary condition for the
+    timestamp patterns. Anything else provably matches no finder.
+    """
+    if line.startswith("Error: "):
+        return _node_candidate
+    if line.startswith('Exception in thread "'):
+        return _java_candidate
+    if line.startswith("panic: "):
+        return _go_candidate
+    if len(line) > 10 and line[4] == "/" and line[7] == "/":
+        return _go_candidate
+    return None
+
+
 @registry.register(ExtractorMetadata(
     extractor_id="language_fatal_docker_extractor", version="1.1.0",
     source="docker_output",
@@ -248,11 +267,16 @@ class LanguageFatalDockerExtractor(BaseExtractor):
         lines = context.raw_content.rstrip().splitlines()
         candidates = []
         for index in range(len(lines)):
-            for finder in (_node_candidate, _java_candidate, _go_candidate):
-                candidate = finder(lines, index)
-                if candidate:
-                    candidates.append(candidate)
-                    break
+            # Wave 5c gate: every finder pattern is anchored, so a line
+            # can only match the finder whose literal prefix it starts
+            # with. Prefixes are disjoint; candidate order and the
+            # two-validated-blocks abstention are unchanged.
+            finder = _finder_for_line(lines[index])
+            if finder is None:
+                continue
+            candidate = finder(lines, index)
+            if candidate:
+                candidates.append(candidate)
         # One process dies once. Two validated fatal blocks mean concatenated
         # logs from more than one run, which this evidence cannot attribute.
         if len(candidates) != 1:
