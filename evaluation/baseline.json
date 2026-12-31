@@ -1,18 +1,19 @@
 {
   "corpus": {
-    "expected_abstain": 20,
-    "expected_diagnose": 50,
-    "incidents": 70
+    "expected_abstain": 21,
+    "expected_diagnose": 53,
+    "incidents": 74
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v11",
+    "rules_config_id": "rules-config-v12",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
       "FT002",
       "FT003",
       "FT004",
+      "FT005",
       "FT006",
       "FT007",
       "FT008",
@@ -24,9 +25,7 @@
       "FT014",
       "FT015"
     ],
-    "unsupported_failure_types": [
-      "FT005"
-    ]
+    "unsupported_failure_types": []
   },
   "incidents": [
     {
@@ -1991,6 +1990,170 @@
       }
     },
     {
+      "actual_failure_type_id": "FT005",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "docker_build_failure",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "staging",
+      "expected_failure_type_id": "FT005",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "docker_build_failure",
+      "explanation": "النظام اختار FT005 (docker_build_failure) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT005-01",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR028",
+          "data": {
+            "command": "/bin/sh -c pip install -r requirements.txt",
+            "exit_code": "1",
+            "shape": "build_step"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT005",
+          "raw_reference": "failed to solve: process \"/bin/sh -c pip install -r requirements.txt\" did not complete successfully: exit code: 1",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "critical",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft005"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR028",
+            "data": {
+              "command": "/bin/sh -c pip install -r requirements.txt",
+              "exit_code": "1",
+              "shape": "build_step"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT005",
+            "raw_reference": "failed to solve: process \"/bin/sh -c pip install -r requirements.txt\" did not complete successfully: exit code: 1",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT005",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT005",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "docker_build_failure",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "staging",
+      "expected_failure_type_id": "FT005",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "docker_build_failure",
+      "explanation": "النظام اختار FT005 (docker_build_failure) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT005-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR028",
+          "data": {
+            "path": "/missing-file.txt",
+            "shape": "build_context"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT005",
+          "raw_reference": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gc95uroox31cwslprc3ilqsxe::vizpbjx3lk1onjrgsljwx1viv: \"/missing-file.txt\": not found",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "critical",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft005",
+        "real-recording",
+        "docker"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR028",
+            "data": {
+              "path": "/missing-file.txt",
+              "shape": "build_context"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT005",
+            "raw_reference": "ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref gc95uroox31cwslprc3ilqsxe::vizpbjx3lk1onjrgsljwx1viv: \"/missing-file.txt\": not found",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT005",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT005",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "docker_build_failure",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "staging",
+      "expected_failure_type_id": "FT005",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "docker_build_failure",
+      "explanation": "النظام اختار FT005 (docker_build_failure) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT005-03",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR028",
+          "data": {
+            "command": "/bin/sh -c python3 -c \\\"raise SystemExit(3)\\\"",
+            "exit_code": "3",
+            "shape": "build_step"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT005",
+          "raw_reference": "ERROR: failed to build: failed to solve: process \"/bin/sh -c python3 -c \\\"raise SystemExit(3)\\\"\" did not complete successfully: exit code: 3",
+          "source": "docker_output"
+        }
+      ],
+      "severity": "critical",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft005",
+        "real-recording",
+        "docker"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR028",
+            "data": {
+              "command": "/bin/sh -c python3 -c \\\"raise SystemExit(3)\\\"",
+              "exit_code": "3",
+              "shape": "build_step"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT005",
+            "raw_reference": "ERROR: failed to build: failed to solve: process \"/bin/sh -c python3 -c \\\"raise SystemExit(3)\\\"\" did not complete successfully: exit code: 3",
+            "source": "docker_output"
+          }
+        ],
+        "failure_type_id": "FT005",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": null,
       "actual_outcome": "abstain",
       "actual_root_cause_label": null,
@@ -2001,14 +2164,40 @@
       "expected_outcome": "abstain",
       "expected_root_cause_label": null,
       "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
-      "incident_id": "INC-FT005-01",
+      "incident_id": "INC-FT005-04",
       "key_evidence_missing": [],
       "selected_evidence": [],
       "severity": null,
       "status": null,
       "tags": [
-        "unsupported",
-        "ft005"
+        "ft005",
+        "real-recording",
+        "docker",
+        "negative"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "staging",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-FT005-05",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "ft005",
+        "real-recording",
+        "docker",
+        "negative"
       ],
       "top_candidate": null
     },
@@ -3333,7 +3522,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.3714,
+    "abstention_rate": 0.3649,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -3383,6 +3572,14 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "docker": {
+        "correct_abstention": 2,
+        "correct_diagnosis": 2,
+        "false_diagnosis": 0,
+        "incidents": 4,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "docker_output": {
         "correct_abstention": 0,
         "correct_diagnosis": 2,
@@ -3424,10 +3621,10 @@
         "wrong_type": 0
       },
       "ft005": {
-        "correct_abstention": 1,
-        "correct_diagnosis": 0,
+        "correct_abstention": 2,
+        "correct_diagnosis": 3,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3551,6 +3748,14 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "negative": {
+        "correct_abstention": 2,
+        "correct_diagnosis": 0,
+        "false_diagnosis": 0,
+        "incidents": 2,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "no_evidence": {
         "correct_abstention": 1,
         "correct_diagnosis": 0,
@@ -3600,10 +3805,10 @@
         "wrong_type": 0
       },
       "real-recording": {
-        "correct_abstention": 8,
-        "correct_diagnosis": 29,
+        "correct_abstention": 10,
+        "correct_diagnosis": 31,
         "false_diagnosis": 0,
-        "incidents": 37,
+        "incidents": 41,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3617,9 +3822,9 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 44,
+        "correct_diagnosis": 47,
         "false_diagnosis": 0,
-        "incidents": 50,
+        "incidents": 53,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
@@ -3640,10 +3845,10 @@
         "wrong_type": 0
       },
       "unsupported": {
-        "correct_abstention": 4,
+        "correct_abstention": 3,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 4,
+        "incidents": 3,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3657,8 +3862,8 @@
       }
     },
     "classification_counts": {
-      "correct_abstention": 20,
-      "correct_diagnosis": 44,
+      "correct_abstention": 21,
+      "correct_diagnosis": 47,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -3666,8 +3871,8 @@
     "confidence_calibration": {
       "0.55": {
         "accuracy": 1.0,
-        "correct": 19,
-        "diagnoses": 19,
+        "correct": 22,
+        "diagnoses": 22,
         "incorrect": 0
       },
       "0.60": {
@@ -3695,6 +3900,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3705,13 +3911,14 @@
         "FT013": 0,
         "FT014": 0,
         "FT015": 0,
-        "NOT_DIAGNOSED": 20
+        "NOT_DIAGNOSED": 21
       },
       "FT001": {
         "FT001": 7,
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3729,6 +3936,7 @@
         "FT002": 7,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3746,6 +3954,7 @@
         "FT002": 0,
         "FT003": 8,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3763,6 +3972,25 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 3,
+        "FT005": 0,
+        "FT006": 0,
+        "FT007": 0,
+        "FT008": 0,
+        "FT009": 0,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT005": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT004": 0,
+        "FT005": 3,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3780,6 +4008,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 2,
         "FT007": 0,
         "FT008": 0,
@@ -3797,6 +4026,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 1,
         "FT008": 0,
@@ -3814,6 +4044,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 2,
@@ -3831,6 +4062,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3848,6 +4080,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3865,6 +4098,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3882,6 +4116,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3899,6 +4134,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3916,6 +4152,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3933,6 +4170,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT005": 0,
         "FT006": 0,
         "FT007": 0,
         "FT008": 0,
@@ -3947,12 +4185,12 @@
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.12,
-    "expected_abstain": 20,
-    "expected_diagnose": 50,
+    "decision_error_rate": 0.1132,
+    "expected_abstain": 21,
+    "expected_diagnose": 53,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.12,
-    "macro_f1_supported": 0.9764,
+    "incorrect_abstention_rate": 0.1132,
+    "macro_f1_supported": 0.978,
     "per_type": {
       "FT001": {
         "f1": 0.7368,
@@ -3990,6 +4228,17 @@
       "FT004": {
         "f1": 1.0,
         "failure_type_id": "FT004",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 3,
+        "recall": 1.0,
+        "support": 3,
+        "true_positives": 3
+      },
+      "FT005": {
+        "f1": 1.0,
+        "failure_type_id": "FT005",
         "false_negatives": 0,
         "false_positives": 0,
         "precision": 1.0,
@@ -4109,7 +4358,7 @@
         "true_positives": 1
       }
     },
-    "total_incidents": 70
+    "total_incidents": 74
   },
   "schema_version": 1
 }
