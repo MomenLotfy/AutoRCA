@@ -1,0 +1,13 @@
+E.                                                                       [100%]
+==================================== ERRORS ====================================
+_____________________ ERROR at setup of test_needs_fixture _____________________
+
+    @pytest.fixture
+    def broken_fixture():
+>       raise RuntimeError("fixture setup exploded")
+E       RuntimeError: fixture setup exploded
+
+test_error.py:5: RuntimeError
+=========================== short test summary info ============================
+ERROR test_error.py::test_needs_fixture - RuntimeError: fixture setup exploded
+1 passed, 1 error in 0.04s

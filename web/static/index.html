@@ -73,6 +73,18 @@
             </label>
 
             <label class="field">
+              <span class="field__label">Test output (pytest)</span>
+              <input name="test_output" placeholder="/path/to/pytest-output.txt" autocomplete="off" spellcheck="false">
+              <span class="field__hint">Saved pytest output. Diagnoses only that tests failed, never why.</span>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Test output upload</span>
+              <input name="test_output_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
+              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
+            </label>
+
+            <label class="field">
               <span class="field__label">Docker output</span>
               <input name="docker_log" placeholder="/path/to/container.log" autocomplete="off" spellcheck="false">
               <span class="field__hint">Container stdout and stderr.</span>

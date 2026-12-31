@@ -7,14 +7,19 @@
     "docker_output": "docker_output.txt"
   },
   "expected": {
-    "outcome": "abstain",
-    "failure_type": null,
-    "root_cause_label": null,
-    "key_evidence": []
+    "outcome": "diagnose",
+    "failure_type": "FT005",
+    "root_cause_label": "docker_build_failure",
+    "key_evidence": [
+      {
+        "source": "docker_output",
+        "kind": "docker_build_failure"
+      }
+    ]
   },
-  "rationale": "النوع FT005 (docker_build_failure) planned ومفيش له قواعد. الفشل في البناء مش اعتماد مفقود ولا متغير بيئة، فالمتوقع امتناع.",
+  "rationale": "FT005 implemented narrowly in Wave 7c (rules-config-v12): buildkit failed-to-solve process tail with no specific-cause marker. Hand-shaped fixture; recorded standard is INC-FT005-02/03. Claims only the build failed at that step.",
   "tags": [
-    "unsupported",
+    "supported",
     "ft005"
   ]
 }

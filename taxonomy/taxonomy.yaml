@@ -92,8 +92,8 @@ failure_types:
     type: docker_build_failure
     category: build
     label: "Docker Build Failure"
-    description: "فشل عملية بناء صورة Docker لسبب غير متعلق بالاعتمادات"
-    status: planned
+    description: "فشل بناء صورة Docker عند خطوة أو مسار build-context، مثبت بسطر failed to solve ومن غير سبب أدق في السجل؛ الدليل يثبت مكان الفشل ولا يثبت سببه"
+    status: implemented
     default_severity: critical
     tags: [ci, build, docker]
     examples:
@@ -103,8 +103,8 @@ failure_types:
     type: test_failure
     category: testing
     label: "Unit Test Failure"
-    description: "فشل واحد أو أكثر من الاختبارات الآلية أثناء الـ CI"
-    status: planned
+    description: "فشل واحد أو أكثر من الاختبارات الآلية في تشغيل pytest ملخّصه وسطور FAILED متسقان؛ الدليل يثبت فشل الاختبارات ولا يثبت سببه"
+    status: implemented
     default_severity: medium
     tags: [ci, testing]
     examples:

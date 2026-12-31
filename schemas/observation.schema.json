@@ -18,7 +18,8 @@
       "type": "string",
       "enum": [
         "key_error", "module_not_found_error", "import_error",
-        "missing_required_input", "address_in_use_error",
+        "missing_required_input", "test_failure", "docker_build_failure",
+        "address_in_use_error",
         "diff_removed_line", "diff_added_line", "exit_code_nonzero",
         "generic_log_line", "container_exit", "kernel_memcg_oom", "k8s_termination", "k8s_waiting", "k8s_bad_command", "k8s_unschedulable", "k8s_liveness_kill", "fatal_exception"
       ]

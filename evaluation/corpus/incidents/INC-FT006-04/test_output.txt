@@ -1,0 +1,17 @@
+
+==================================== ERRORS ====================================
+_____________________ ERROR collecting test_collection.py ______________________
+ImportError while importing test module '/home/moamen-lotfy/autorca-recordings/wave7b/collection/test_collection.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_collection.py:1: in <module>
+    import autorca_recording_missing_module_xyz  # noqa: F401
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   ModuleNotFoundError: No module named 'autorca_recording_missing_module_xyz'
+=========================== short test summary info ============================
+ERROR test_collection.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.30s

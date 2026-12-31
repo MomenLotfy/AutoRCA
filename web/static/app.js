@@ -13,6 +13,7 @@ const SOURCE_LABELS = {
   git_diff: "Git diff",
   docker_output: "Docker output",
   ci_log: "CI log",
+  test_output: "Test output",
   k8s_pod: "Kubernetes pod",
   k8s_events: "Kubernetes events",
   docker_events: "Docker events",

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT006-02",
+  "description": "Recorded pytest failing evidence (INC-FT006-02).",
+  "environment": "local",
+  "sources": {
+    "test_output": "test_output.txt"
+  },
+  "expected": {
+    "outcome": "diagnose",
+    "failure_type": "FT006",
+    "root_cause_label": "test_failure",
+    "key_evidence": [
+      {
+        "source": "test_output",
+        "kind": "test_failure"
+      }
+    ]
+  },
+  "rationale": "Recorded local pytest run (Wave 7b record script): summary tail shows failed tests with matching FAILED nodeid lines. The diagnosis claims only that tests failed, never why.",
+  "tags": [
+    "supported",
+    "ft006",
+    "real-recording",
+    "pytest"
+  ]
+}

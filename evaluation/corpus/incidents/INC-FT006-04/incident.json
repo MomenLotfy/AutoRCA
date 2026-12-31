@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT006-04",
+  "description": "Recorded pytest collection evidence (INC-FT006-04).",
+  "environment": "local",
+  "sources": {
+    "test_output": "test_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "Recorded local pytest run: collection interrupted by an import error (ERROR collecting). A collection error is not a test failure; abstain unless FT002/FT004 evidence independently meets its own standard.",
+  "tags": [
+    "genuine_abstention",
+    "ft006",
+    "real-recording",
+    "pytest"
+  ]
+}

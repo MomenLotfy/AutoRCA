@@ -342,3 +342,11 @@ INC-FT004-02/03 and INC-FT008-02 added from real recordings (corpus 63 -> 66); I
 ## Baseline transition: FT004/FT008 (rules-config-v10)
 
 INC-FT004-02/03 and INC-FT008-02 added from real recordings (corpus 63 -> 66); INC-FT004-01 and INC-FT008-01 flipped from abstain to diagnose. Old sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259. New sha256: 8259692edcbedd0a386de9a4f3603feb8c46112a7392478caca2dcad9690b259.
+
+## Baseline transition: FT006 test_output (rules-config-v11)
+
+INC-FT006-02..05 added from real pytest recordings (corpus 66 -> 70); INC-FT006-01 flipped and relabeled to test_output. FT006 diagnoses from test_output only. Old sha256: f49520c66ea78f1c017a3709185f10578fa54b3d872ba16795e245349ccfdbe7. New sha256: 57641794ca85bac15ed2bba2e71d17f39542a06dc4cbd6b0de84a8f77e1bfaa7.
+
+## Baseline transition: FT005 narrow docker build (rules-config-v12)
+
+INC-FT005-02..05 added from real docker build recordings (corpus 70 -> 74); INC-FT005-01 flipped. Old sha256: 57641794ca85bac15ed2bba2e71d17f39542a06dc4cbd6b0de84a8f77e1bfaa7. New sha256: c529a98ca82e9726103e7de2caad506798731c982f71b00c340ac670b5d63fdd.

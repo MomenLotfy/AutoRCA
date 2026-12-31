@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT005-04",
+  "description": "Recorded FT005 evidence (INC-FT005-04, pip-missing).",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "Recorded docker build: pip reports no matching distribution. That is dependency evidence; FT005 must not swallow it.",
+  "tags": [
+    "ft005",
+    "real-recording",
+    "docker",
+    "negative"
+  ]
+}

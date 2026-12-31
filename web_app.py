@@ -423,14 +423,16 @@ def resolve_commit_field(payload: dict) -> Optional[str]:
         raise AnalysisRequestError(str(exc)) from exc
 
 
-# Wave 4a: every file-evidence field the web API accepts, mapped to its
-# engine source. All of them are server paths read through the same
-# _read_source / AccessPolicy path; test_output is deliberately absent
-# (no extractor registers for it, so a field would be dishonest support).
+# Wave 4a/7b: every file-evidence field the web API accepts, mapped to
+# its engine source. All of them are server paths read through the same
+# _read_source / AccessPolicy path, and each also accepts an in-memory
+# upload (UPLOAD_FIELDS below). test_output joined in Wave 7b, when the
+# pytest extractor made the field honest support.
 SOURCE_FIELDS = (
     ("traceback", "traceback"),
     ("docker_log", "docker_output"),
     ("ci_log", "ci_log"),
+    ("test_output", "test_output"),
     ("k8s_pod", "k8s_pod"),
     ("k8s_events", "k8s_events"),
     ("docker_events", "docker_events"),

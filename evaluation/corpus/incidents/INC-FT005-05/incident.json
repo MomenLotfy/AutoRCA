@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT005-05",
+  "description": "Recorded FT005 evidence (INC-FT005-05, success).",
+  "environment": "staging",
+  "sources": {
+    "docker_output": "docker_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "Recorded successful docker build with a warning; no failure.",
+  "tags": [
+    "ft005",
+    "real-recording",
+    "docker",
+    "negative"
+  ]
+}

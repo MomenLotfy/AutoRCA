@@ -135,6 +135,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--k8s-pod", default=None, help="Output of: kubectl get pod NAME -o json.")
     analyze.add_argument("--k8s-events", default=None, help="Output of: kubectl get events -o json.")
     analyze.add_argument("--ci-log", default=None, help="Path to a real CI log file.")
+    analyze.add_argument("--test-output", default=None, help="Path to a real pytest output file.")
+    analyze.add_argument("--bundle", default=None, help="Path to a cross-service evidence bundle JSON (ADR 0018). Mutually exclusive with single-incident sources.")
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
@@ -223,11 +225,14 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector, polic
         sources["k8s_events"] = _read_source(policy, args.k8s_events)
     if args.ci_log:
         sources["ci_log"] = _read_source(policy, args.ci_log)
+    if args.test_output:
+        sources["test_output"] = _read_source(policy, args.test_output)
 
     if not sources:
         raise CLIError(
             "No incident data collected. Provide at least one of --traceback, "
-            "--docker-log, --ci-log, or allow git diff collection (do not pass --no-diff)."
+            "--docker-log, --ci-log, --test-output, or allow git diff collection "
+            "(do not pass --no-diff)."
         )
 
     return sources
@@ -274,6 +279,39 @@ def run_analyze(args: argparse.Namespace) -> int:
             except GitCollectorError as e:
                 _print_error(f"[error] {e}")
                 return 1
+
+            if getattr(args, "bundle", None):
+                from evidence.bundle import BundleError, correlate_bundle, parse_bundle
+                try:
+                    bundle = parse_bundle(_read_source(policy, args.bundle))
+                except (BundleError, AccessDenied, ResourceTooLarge) as e:
+                    _print_error(f"[error] {e}")
+                    return 1
+                pipeline = AnalysisPipeline.from_config_files(
+                    rules_config_path=DEFAULT_RULES_CONFIG,
+                    taxonomy_path=DEFAULT_TAXONOMY,
+                )
+                results = {
+                    name: pipeline.run(
+                        PipelineInput(analysis_id=f"AR{_timestamp_id()}-{name}",
+                                      sources=svc.sources), deadline=deadline)
+                    for name, svc in bundle.services.items()
+                }
+                report = correlate_bundle(bundle, results)
+                report["timestamp_assumption"] = (
+                    "failure_at values share one cluster/clock domain")
+                if args.format == "json":
+                    print(json.dumps(report, ensure_ascii=False, indent=2))
+                else:
+                    for name, svc in report["services"].items():
+                        print(f"{name}: {svc['status']} {svc['label'] or ''}".rstrip())
+                    for corr in report["correlations"]:
+                        print(f"{corr['caller']} -> {corr['upstream']}: "
+                              f"{corr['verdict']} ({corr['reason']})")
+                    if report["root_cause"]:
+                        print(f"Root cause: {report['root_cause']['service']} "
+                              f"{report['root_cause']['label']}")
+                return 0 if report["root_cause"] else 2
 
             try:
                 sources = collect_sources(args, git_collector, policy)

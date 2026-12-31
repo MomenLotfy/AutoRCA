@@ -1,0 +1,32 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 93B 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/python:3.12-slim
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.1s
+
+#4 [1/2] FROM docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+#4 resolve docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 0.1s done
+#4 CACHED
+
+#5 [2/2] RUN echo WARNING: example warning
+#5 0.650 WARNING: example warning
+#5 DONE 0.7s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 0.5s done
+#6 exporting manifest sha256:df40162f55856351e01086ecb7d956e8434741a989946c0804cb5a912a500ebc 0.1s done
+#6 exporting config sha256:e3eddc218599b79b49dd7caffe1d70f2a02e364c429f0d5d1db52f853441ef99 0.1s done
+#6 exporting attestation manifest sha256:8e88bc311af8603dd4a85f9a42f9e94b254f1a06ad2ec1bfa8776cd442b46751 0.1s done
+#6 exporting manifest list sha256:cdb9f707b49f38ac90a98db900c582c7060f774807cb3b8d529c25a7035dba76 0.1s done
+#6 naming to docker.io/library/autorca-record-success:latest 0.0s done
+#6 unpacking to docker.io/library/autorca-record-success:latest
+#6 unpacking to docker.io/library/autorca-record-success:latest 0.2s done
+#6 DONE 1.3s

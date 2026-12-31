@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "config_id": "rules-config-v10",
+  "config_id": "rules-config-v12",
 
   "classification_rules": [
     {
@@ -305,6 +305,35 @@
       "produces_failure_type_id": "FT008",
       "classification_method": "rule",
       "description": "GitHub Actions runner: required input not supplied, exact shape with exit line. The message does not distinguish a secret from a plain required input, and the diagnosis says so."
+    },
+    {
+      "id": "CR027",
+      "observation_kind": "test_failure",
+      "source": "test_output",
+      "conditions": [
+        { "field": "data.framework", "matches": "^pytest$" }
+      ],
+      "produces_failure_type_id": "FT006",
+      "classification_method": "rule",
+      "description": "Pytest summary tail proving N failed tests with matching FAILED nodeid lines and no collection/setup errors. Claims only that tests failed, never why."
+    },
+    {
+      "id": "CR028",
+      "observation_kind": "docker_build_failure",
+      "source": "docker_output",
+      "conditions": [],
+      "produces_failure_type_id": "FT005",
+      "classification_method": "rule",
+      "description": "Buildkit failed-to-solve tail (build-context not found, or build step exit with no specific-cause marker). Claims only the build failed at that step, never why."
+    },
+    {
+      "id": "CR029",
+      "observation_kind": "docker_build_failure",
+      "source": "ci_log",
+      "conditions": [],
+      "produces_failure_type_id": "FT005",
+      "classification_method": "rule",
+      "description": "Buildkit failed-to-solve tail inside a CI log, same narrow standard as CR028."
     }
   ],
 
@@ -321,7 +350,9 @@
     "FT014": { "links": [ { "hypothesis_id": "RC_bad_command", "relation": "supports", "weight": 0.60 } ] },
     "FT015": { "links": [ { "hypothesis_id": "RC_unschedulable_pod", "relation": "supports", "weight": 0.60 } ] },
     "FT004": { "links": [ { "hypothesis_id": "RC_import_error", "relation": "supports", "weight": 0.55 } ] },
-    "FT008": { "links": [ { "hypothesis_id": "RC_missing_required_input", "relation": "supports", "weight": 0.55 } ] }
+    "FT008": { "links": [ { "hypothesis_id": "RC_missing_required_input", "relation": "supports", "weight": 0.55 } ] },
+    "FT006": { "links": [ { "hypothesis_id": "RC_test_failure", "relation": "supports", "weight": 0.55 } ] },
+    "FT005": { "links": [ { "hypothesis_id": "RC_docker_build_failure", "relation": "supports", "weight": 0.55 } ] }
   },
 
   "corroboration_rules": {
@@ -353,7 +384,10 @@
       "CR023": 0.35,
       "CR024": 0.35,
       "CR025": 0.35,
-      "CR026": 0.35
+      "CR026": 0.35,
+      "CR027": 0.35,
+      "CR028": 0.35,
+      "CR029": 0.35
     }
   },
 
@@ -424,7 +458,9 @@
         "requires_proven_context": false
       },
       "RC_import_error": { "min_supporting_evidence": 1, "requires_proven_context": false },
-      "RC_missing_required_input": { "min_supporting_evidence": 1, "requires_proven_context": false }
+      "RC_missing_required_input": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_test_failure": { "min_supporting_evidence": 1, "requires_proven_context": false },
+      "RC_docker_build_failure": { "min_supporting_evidence": 1, "requires_proven_context": false }
     }
   },
 
@@ -458,7 +494,9 @@
     "FT014": "Check command and args in the pod spec and the entrypoint in the image.",
     "FT015": "Read the scheduler message: node selectors, affinity, taints or resource requests.",
     "FT004": "The module is installed but the imported name is not in it: align the pinned version with the code that imports the name, or fix the import.",
-    "FT008": "Supply the named required input/secret in the CI configuration (repository or environment secrets/inputs), then rerun. The runner message does not say whether it was a secret or a plain input."
+    "FT008": "Supply the named required input/secret in the CI configuration (repository or environment secrets/inputs), then rerun. The runner message does not say whether it was a secret or a plain input.",
+    "FT006": "Automated tests failed; the output proves the failures, not their cause. Open the FAILED nodeids in the test output and read the first assertion failure there.",
+    "FT005": "The image build failed at the named step or build-context path; the log proves where, not why the command failed. Read the failing step output above the failed-to-solve line."
   },
 
   "hypotheses_catalog": {
@@ -508,6 +546,18 @@
       "failure_type_id": "FT008",
       "label": "missing_required_input_or_secret",
       "description": "CI required an input that was not supplied. The runner message does not distinguish a secret from a plain required input."
+    },
+    "RC_test_failure": {
+      "public_id": "RC14",
+      "failure_type_id": "FT006",
+      "label": "test_failure",
+      "description": "One or more automated tests failed in a pytest run whose summary and FAILED lines agree. The evidence proves the tests failed; it does not prove why."
+    },
+    "RC_docker_build_failure": {
+      "public_id": "RC15",
+      "failure_type_id": "FT005",
+      "label": "docker_build_failure",
+      "description": "A Docker image build failed at a build-context path or build step, proven by the buildkit failed-to-solve tail with no more specific cause in the log. The evidence proves where the build failed; it does not prove why the command failed."
     },
     "RC_port_conflict": {
       "public_id": "RC3",
