@@ -23,8 +23,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TAXONOMY_PATH = PROJECT_ROOT / "taxonomy" / "taxonomy.yaml"
 
 MINIMUM_INCIDENTS = 30
-SUPPORTED_TYPES = ("FT001", "FT002", "FT003", "FT006", "FT007", "FT009", "FT010", "FT011", "FT012", "FT013", "FT014", "FT015")
-UNSUPPORTED_TYPES = ("FT005", "FT007", "FT009", "FT010")
+SUPPORTED_TYPES = ("FT001", "FT002", "FT003", "FT005", "FT006", "FT007", "FT009", "FT010", "FT011", "FT012", "FT013", "FT014", "FT015")
+UNSUPPORTED_TYPES = ("FT007", "FT009", "FT010")
 
 
 def load_taxonomy() -> Dict[str, dict]:

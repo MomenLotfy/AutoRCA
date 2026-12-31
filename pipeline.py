@@ -42,6 +42,7 @@ import extractors.language_fatal_extractor  # noqa: F401
 import extractors.import_error_extractor  # noqa: F401
 import extractors.missing_secret_extractor  # noqa: F401
 import extractors.test_output_extractor  # noqa: F401
+import extractors.docker_build_extractor  # noqa: F401
 
 
 class PipelineConfigError(ValueError):
