@@ -94,3 +94,10 @@ With `--llm` and the LLM environment variables set, an LLM may
 explain the already-decided diagnosis in prose. It cannot change the
 diagnosis, and its output is validated. Without it, you still get
 deterministic guidance. See OPTIONS_REFERENCE for the variables.
+
+## Automatic evidence collection
+
+    autorca k8s <pod> -n <namespace> [--context C] [--out DIR]
+    autorca ci <run-id|run-url> [--repo owner/name] [--out DIR] [--format text|json]
+
+Both collect read-only evidence (kubectl get/logs, gh run view) into a temporary directory, redact it, and analyze it immediately. --out keeps the evidence files. A successful CI run abstains with exit code 2; a missing run or missing/unauthenticated gh fails clearly with exit code 1. AutoRCA never reads or stores your GitHub token; gh keeps its own login.
