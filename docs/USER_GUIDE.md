@@ -1,0 +1,96 @@
+# User Guide
+
+## What AutoRCA does
+
+You give AutoRCA real evidence from a failure - a traceback, a CI log,
+a Kubernetes pod description and its previous container log, Docker
+output, test output - and it answers one of three things:
+
+1. **Diagnosed**: one root cause, the evidence that proves it, the
+   rule that fired, contradicting evidence (or "none found"), other
+   candidates considered, and deterministic fix guidance.
+2. **Abstained**: the evidence does not prove a root cause. The
+   report says why not and what evidence to collect next.
+3. **Analysis failed**: the evidence itself could not be read or
+   parsed. This is never disguised as an abstention.
+
+The same inputs always produce the same result. Confidence is a
+**rule weight**, not a measured probability; reports label it as such.
+
+## How it helps your work
+
+- **Faster triage**: instead of reading a 2,000-line CI log, you get
+  the proven cause and the exact evidence lines.
+- **No confident nonsense**: when a log only shows a symptom (tests
+  failed, build failed), AutoRCA says exactly that and no more.
+- **CI gating**: exit codes let a pipeline fail, warn, or continue
+  based on diagnosed vs abstained.
+- **Post-incident records**: JSON reports and opt-in redacted web
+  history give an auditable trail without storing raw secrets.
+- **Cross-service incidents**: a bundle can prove "the caller failed
+  because the declared upstream was already down" - or abstain from
+  causation when ordering, identity, or timing is unproven.
+
+## Install
+
+    git clone https://github.com/MomenLotfy/AutoRCA.git
+    cd AutoRCA
+    ./install.sh
+
+The checkout is the installation; upgrading is `git pull`. Or use the
+published image, pinned by digest in production:
+
+    docker run --rm ghcr.io/momenlotfy/autorca:0.2.0 --version
+
+## First analysis: CLI
+
+    autorca analyze --repo . --environment production \
+      --traceback failure.txt
+
+Kubernetes pod, collected for you (needs kubectl access):
+
+    autorca k8s my-pod -n production
+
+Saved evidence files:
+
+    autorca analyze --repo . --environment production \
+      --k8s-pod pod.json --docker-log previous.log
+
+Machine-readable output: add `--format json`.
+
+## First analysis: web
+
+The web server refuses to start without allowed roots and a token;
+see [RUNBOOK.md](RUNBOOK.md). In the UI you can point at evidence
+files by path, or upload them (in-memory only, never written to
+disk). The repo field is optional when evidence files are supplied.
+Investigation history is opt-in and off by default.
+
+## First analysis: GitHub Action
+
+Use the composite action in your workflow with evidence file inputs;
+outputs are `status`, `reason`, `root-cause`, and `report`. Inputs
+and outputs are listed in [OPTIONS_REFERENCE.md](OPTIONS_REFERENCE.md).
+GitLab and Jenkins templates exist but are **not tested on real
+runners**; do not rely on them as proven.
+
+## Reading a report
+
+- **Root cause decision**: label, failure-type id (FT001-FT015),
+  description, severity.
+- **Confidence**: a rule weight (for example 0.55), never a percent
+  probability.
+- **Supporting evidence**: each item names its source and rule id.
+- **Contradicting evidence**: always shown; "None found" when empty.
+- **Other candidates**: hypotheses that lost, with their weights.
+- **Why not / next step**: for abstentions, what was missing and what
+  to collect.
+- **Extraction summary**: last; full detail only when extraction
+  failed. Missing evidence is "not obtained", never "absent".
+
+## Optional LLM explanation
+
+With `--llm` and the LLM environment variables set, an LLM may
+explain the already-decided diagnosis in prose. It cannot change the
+diagnosis, and its output is validated. Without it, you still get
+deterministic guidance. See OPTIONS_REFERENCE for the variables.
