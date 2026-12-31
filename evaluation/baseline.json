@@ -1,18 +1,19 @@
 {
   "corpus": {
-    "expected_abstain": 18,
-    "expected_diagnose": 48,
-    "incidents": 66
+    "expected_abstain": 20,
+    "expected_diagnose": 50,
+    "incidents": 70
   },
   "corpus_schema_version": 1,
   "engine": {
-    "rules_config_id": "rules-config-v10",
+    "rules_config_id": "rules-config-v11",
     "rules_config_schema_version": 1,
     "supported_failure_types": [
       "FT001",
       "FT002",
       "FT003",
       "FT004",
+      "FT006",
       "FT007",
       "FT008",
       "FT009",
@@ -24,8 +25,7 @@
       "FT015"
     ],
     "unsupported_failure_types": [
-      "FT005",
-      "FT006"
+      "FT005"
     ]
   },
   "incidents": [
@@ -2013,6 +2013,124 @@
       "top_candidate": null
     },
     {
+      "actual_failure_type_id": "FT006",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "test_failure",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT006",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "test_failure",
+      "explanation": "النظام اختار FT006 (test_failure) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT006-01",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR027",
+          "data": {
+            "claim": "tests_failed_only_not_why",
+            "failed_count": "1",
+            "failed_nodeids": "tests/test_api.py::test_create_user",
+            "framework": "pytest",
+            "passed_count": "6"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT006",
+          "raw_reference": "==================== 1 failed, 6 passed in 0.82s ====================",
+          "source": "test_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft006"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR027",
+            "data": {
+              "claim": "tests_failed_only_not_why",
+              "failed_count": "1",
+              "failed_nodeids": "tests/test_api.py::test_create_user",
+              "framework": "pytest",
+              "passed_count": "6"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT006",
+            "raw_reference": "==================== 1 failed, 6 passed in 0.82s ====================",
+            "source": "test_output"
+          }
+        ],
+        "failure_type_id": "FT006",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
+      "actual_failure_type_id": "FT006",
+      "actual_outcome": "diagnose",
+      "actual_root_cause_label": "test_failure",
+      "classification": "correct_diagnosis",
+      "confidence": 0.55,
+      "environment": "local",
+      "expected_failure_type_id": "FT006",
+      "expected_outcome": "diagnose",
+      "expected_root_cause_label": "test_failure",
+      "explanation": "النظام اختار FT006 (test_failure) بثقة 0.55، مطابق للـground truth.",
+      "incident_id": "INC-FT006-02",
+      "key_evidence_missing": [],
+      "selected_evidence": [
+        {
+          "classification_rule_id": "CR027",
+          "data": {
+            "claim": "tests_failed_only_not_why",
+            "failed_count": "2",
+            "failed_nodeids": "test_failing.py::test_create_user_status, test_failing.py::test_create_user_body",
+            "framework": "pytest",
+            "passed_count": "3"
+          },
+          "evidence_id": "E1",
+          "failure_type_id": "FT006",
+          "raw_reference": "2 failed, 3 passed in 0.06s",
+          "source": "test_output"
+        }
+      ],
+      "severity": "low",
+      "status": "selected",
+      "tags": [
+        "supported",
+        "ft006",
+        "real-recording",
+        "pytest"
+      ],
+      "top_candidate": {
+        "confidence": 0.55,
+        "evidence": [
+          {
+            "classification_rule_id": "CR027",
+            "data": {
+              "claim": "tests_failed_only_not_why",
+              "failed_count": "2",
+              "failed_nodeids": "test_failing.py::test_create_user_status, test_failing.py::test_create_user_body",
+              "framework": "pytest",
+              "passed_count": "3"
+            },
+            "evidence_id": "E1",
+            "failure_type_id": "FT006",
+            "raw_reference": "2 failed, 3 passed in 0.06s",
+            "source": "test_output"
+          }
+        ],
+        "failure_type_id": "FT006",
+        "score": 0.55,
+        "status": "selected"
+      }
+    },
+    {
       "actual_failure_type_id": null,
       "actual_outcome": "abstain",
       "actual_root_cause_label": null,
@@ -2023,14 +2141,64 @@
       "expected_outcome": "abstain",
       "expected_root_cause_label": null,
       "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
-      "incident_id": "INC-FT006-01",
+      "incident_id": "INC-FT006-03",
       "key_evidence_missing": [],
       "selected_evidence": [],
       "severity": null,
       "status": null,
       "tags": [
-        "unsupported",
-        "ft006"
+        "decoy",
+        "ft006",
+        "real-recording",
+        "test_output_echo"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-FT006-04",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "genuine_abstention",
+        "ft006",
+        "real-recording",
+        "pytest"
+      ],
+      "top_candidate": null
+    },
+    {
+      "actual_failure_type_id": null,
+      "actual_outcome": "abstain",
+      "actual_root_cause_label": null,
+      "classification": "correct_abstention",
+      "confidence": null,
+      "environment": "local",
+      "expected_failure_type_id": null,
+      "expected_outcome": "abstain",
+      "expected_root_cause_label": null,
+      "explanation": "امتناع كما هو متوقع: مفيش أي دليل اتستخرج من المصادر.",
+      "incident_id": "INC-FT006-05",
+      "key_evidence_missing": [],
+      "selected_evidence": [],
+      "severity": null,
+      "status": null,
+      "tags": [
+        "genuine_abstention",
+        "ft006",
+        "real-recording",
+        "pytest"
       ],
       "top_candidate": null
     },
@@ -3165,7 +3333,7 @@
     }
   ],
   "metrics": {
-    "abstention_rate": 0.3636,
+    "abstention_rate": 0.3714,
     "by_tag": {
       "chained_exception": {
         "correct_abstention": 0,
@@ -3200,10 +3368,10 @@
         "wrong_type": 0
       },
       "decoy": {
-        "correct_abstention": 9,
+        "correct_abstention": 10,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 9,
+        "incidents": 10,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3264,10 +3432,10 @@
         "wrong_type": 0
       },
       "ft006": {
-        "correct_abstention": 1,
-        "correct_diagnosis": 0,
+        "correct_abstention": 3,
+        "correct_diagnosis": 2,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 5,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3344,10 +3512,10 @@
         "wrong_type": 0
       },
       "genuine_abstention": {
-        "correct_abstention": 4,
+        "correct_abstention": 6,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 4,
+        "incidents": 6,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3415,6 +3583,14 @@
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
+      "pytest": {
+        "correct_abstention": 2,
+        "correct_diagnosis": 1,
+        "false_diagnosis": 0,
+        "incidents": 3,
+        "incorrect_abstention": 0,
+        "wrong_type": 0
+      },
       "python": {
         "correct_abstention": 0,
         "correct_diagnosis": 2,
@@ -3424,10 +3600,10 @@
         "wrong_type": 0
       },
       "real-recording": {
-        "correct_abstention": 5,
-        "correct_diagnosis": 28,
+        "correct_abstention": 8,
+        "correct_diagnosis": 29,
         "false_diagnosis": 0,
-        "incidents": 33,
+        "incidents": 37,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3441,17 +3617,17 @@
       },
       "supported": {
         "correct_abstention": 0,
-        "correct_diagnosis": 42,
+        "correct_diagnosis": 44,
         "false_diagnosis": 0,
-        "incidents": 48,
+        "incidents": 50,
         "incorrect_abstention": 6,
         "wrong_type": 0
       },
       "test_output_echo": {
-        "correct_abstention": 1,
+        "correct_abstention": 2,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 1,
+        "incidents": 2,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3464,10 +3640,10 @@
         "wrong_type": 0
       },
       "unsupported": {
-        "correct_abstention": 5,
+        "correct_abstention": 4,
         "correct_diagnosis": 0,
         "false_diagnosis": 0,
-        "incidents": 5,
+        "incidents": 4,
         "incorrect_abstention": 0,
         "wrong_type": 0
       },
@@ -3481,8 +3657,8 @@
       }
     },
     "classification_counts": {
-      "correct_abstention": 18,
-      "correct_diagnosis": 42,
+      "correct_abstention": 20,
+      "correct_diagnosis": 44,
       "false_diagnosis": 0,
       "incorrect_abstention": 6,
       "wrong_type": 0
@@ -3490,8 +3666,8 @@
     "confidence_calibration": {
       "0.55": {
         "accuracy": 1.0,
-        "correct": 17,
-        "diagnoses": 17,
+        "correct": 19,
+        "diagnoses": 19,
         "incorrect": 0
       },
       "0.60": {
@@ -3519,6 +3695,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3528,13 +3705,14 @@
         "FT013": 0,
         "FT014": 0,
         "FT015": 0,
-        "NOT_DIAGNOSED": 18
+        "NOT_DIAGNOSED": 20
       },
       "FT001": {
         "FT001": 7,
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3551,6 +3729,7 @@
         "FT002": 7,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3567,6 +3746,7 @@
         "FT002": 0,
         "FT003": 8,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3583,6 +3763,24 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 3,
+        "FT006": 0,
+        "FT007": 0,
+        "FT008": 0,
+        "FT009": 0,
+        "FT010": 0,
+        "FT011": 0,
+        "FT012": 0,
+        "FT013": 0,
+        "FT014": 0,
+        "FT015": 0,
+        "NOT_DIAGNOSED": 0
+      },
+      "FT006": {
+        "FT001": 0,
+        "FT002": 0,
+        "FT003": 0,
+        "FT004": 0,
+        "FT006": 2,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3599,6 +3797,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 1,
         "FT008": 0,
         "FT009": 0,
@@ -3615,6 +3814,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 2,
         "FT009": 0,
@@ -3631,6 +3831,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 4,
@@ -3647,6 +3848,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3663,6 +3865,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3679,6 +3882,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3695,6 +3899,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3711,6 +3916,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3727,6 +3933,7 @@
         "FT002": 0,
         "FT003": 0,
         "FT004": 0,
+        "FT006": 0,
         "FT007": 0,
         "FT008": 0,
         "FT009": 0,
@@ -3740,12 +3947,12 @@
       }
     },
     "correct_abstention_rate": 1.0,
-    "decision_error_rate": 0.125,
-    "expected_abstain": 18,
-    "expected_diagnose": 48,
+    "decision_error_rate": 0.12,
+    "expected_abstain": 20,
+    "expected_diagnose": 50,
     "false_diagnosis_rate": 0.0,
-    "incorrect_abstention_rate": 0.125,
-    "macro_f1_supported": 0.9746,
+    "incorrect_abstention_rate": 0.12,
+    "macro_f1_supported": 0.9764,
     "per_type": {
       "FT001": {
         "f1": 0.7368,
@@ -3790,6 +3997,17 @@
         "recall": 1.0,
         "support": 3,
         "true_positives": 3
+      },
+      "FT006": {
+        "f1": 1.0,
+        "failure_type_id": "FT006",
+        "false_negatives": 0,
+        "false_positives": 0,
+        "precision": 1.0,
+        "predicted": 2,
+        "recall": 1.0,
+        "support": 2,
+        "true_positives": 2
       },
       "FT007": {
         "f1": 1.0,
@@ -3891,7 +4109,7 @@
         "true_positives": 1
       }
     },
-    "total_incidents": 66
+    "total_incidents": 70
   },
   "schema_version": 1
 }
