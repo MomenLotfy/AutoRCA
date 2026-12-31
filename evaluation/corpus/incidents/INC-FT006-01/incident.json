@@ -4,17 +4,22 @@
   "description": "اختبارات CI فشلت لأن الـAPI رجّع 500 بدل 201، مفيش أي خطأ اعتماد أو إعداد.",
   "environment": "local",
   "sources": {
-    "ci_log": "ci_log.txt"
+    "test_output": "test_output.txt"
   },
   "expected": {
-    "outcome": "abstain",
-    "failure_type": null,
-    "root_cause_label": null,
-    "key_evidence": []
+    "outcome": "diagnose",
+    "failure_type": "FT006",
+    "root_cause_label": "test_failure",
+    "key_evidence": [
+      {
+        "source": "test_output",
+        "kind": "test_failure"
+      }
+    ]
   },
-  "rationale": "النوع FT006 (test_failure) planned. الفشل منطقي في التطبيق نفسه، ومفيش أي دليل على نوع مدعوم، فالمتوقع امتناع.",
+  "rationale": "FT006 implemented in Wave 7b (rules-config-v11): pytest summary (1 failed, 6 passed) with one matching FAILED nodeid line and no collection error. Hand-shaped fixture, relabeled from ci_log to test_output with CI timestamps stripped, because FT006 diagnoses from test_output only so a CI log keeps its cause diagnosis. Recorded standard is INC-FT006-02. Claims only tests failed.",
   "tags": [
-    "unsupported",
+    "supported",
     "ft006"
   ]
 }
