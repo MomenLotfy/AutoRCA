@@ -1,320 +1,291 @@
-# AutoRCA — Evidence-Based Root Cause Analysis Engine
+# AutoRCA
 
-نظام تحليل جذري لأعطال CI/CD مبني على مبدأ واحد: **الـ LLM لا يختار السبب
-الجذري — هو فقط يشرحه.**
+**Deterministic root-cause analysis for CI/CD and Kubernetes failures:
+the engine decides, the evidence justifies, and the LLM only explains.**
 
-الإصدار الحالي **0.2.0** (المصدر الوحيد في `version.py`). التشغيل
-واستكشاف الأخطاء في `docs/RUNBOOK.md`، والتغييرات في `CHANGELOG.md`،
-وعملية الإصدار في `docs/RELEASING.md`.
+Current version: **0.2.0** (single source: `version.py`).
+Rules config: `rules-config-v12`. All failure types FT001–FT015 are
+implemented.
 
-```
-Raw Inputs → Observations → Evidence → Rule Engine → Hypotheses
-   → Decision Rules → Selected Root Cause → LLM → Explanation + Fix + PR
-```
+When a pipeline or a pod fails, the hard part is rarely the fix — it is
+reading hundreds of log lines to find out *which* failure you actually
+have, and being sure. AutoRCA reads the evidence the failure left
+behind — a traceback, a CI log, a Kubernetes pod description and its
+previous container log, Docker output, test output, a git diff — and
+answers one of three things:
 
-## التشغيل
+1. **Diagnosed** — one root cause, the exact evidence that proves it,
+   the rule that fired, contradicting evidence (or "none found"), the
+   other candidates considered, and deterministic fix guidance.
+2. **Abstained** — the evidence does not prove a root cause. The
+   report says why not, and what evidence to collect next. A wrong
+   diagnosis is worse than no diagnosis, so AutoRCA never guesses.
+3. **Analysis failed** — the evidence itself could not be read or
+   parsed. This is never disguised as an abstention.
 
-~~~bash
-pip install -r requirements.txt
-python -m pytest tests -q
-python -m evaluation.gate
-~~~
+The same inputs always produce the same result. Confidence is a
+**rule weight** (for example `0.55`), never a measured probability,
+and reports label it as such.
 
-راجع `docs/TECHNICAL_DEBT.md` للدين الفني، و`docs/EVALUATION_BASELINE.md` لخط أساس التقييم.
+## How it works
 
-## تشغيل CLI على حادثة حقيقية
-
-```bash
-python3 -m cli.main analyze \
-  --repo /path/to/real/git/repo \
-  --environment production \
-  --traceback /path/to/real/traceback.txt \
-  [--allow-root /another/dir ...] [--max-file-bytes N] [--print-roots] \
-  [--commit <sha>] [--docker-log ...] [--ci-log ...] [--full-name org/repo]
-```
-
-من Sprint 5: الجذر المسموح افتراضيًا هو `--repo` نفسه، وأي ملف برّه يُرفض
-برسالة موحدة. `--allow-root` (قابل للتكرار) يوسّع النطاق، و`--max-file-bytes`
-يحدد سقف القراءة (الافتراضي 8 MB، والسقف الصلب 64 MB، و`AUTORCA_MAX_FILE_BYTES`
-بينهما)، و`--print-roots` يطبع الجذور ويخرج. التفاصيل في
-`docs/SECURITY_FILE_ACCESS.md`.
-
-الفرق عن `demo_run.py`: البيانات هنا بتيجي من git diff حقيقي (subprocess
-على repo حقيقي) وملفات log حقيقية على القرص — مش نصوص مكتوبة يدويًا في
-الكود. النطاق الحالي محدود لـ Git محلي + ملفات محلية فقط؛ الاتصال الحي
-بـ GitHub Actions API / Docker daemon / Kubernetes مسجّل في
-`docs/TECHNICAL_DEBT.md` كخطوة تالية واضحة.
-
-## واجهة الويب
-
-```bash
-python3 web_app.py            # http://127.0.0.1:5000
+```mermaid
+flowchart LR
+    A[Evidence files<br/>logs, pod JSON, events,<br/>test output, git diff] --> B[Extractors<br/>raw input to observations]
+    B --> C[Correlation<br/>crash proof, OOM timing,<br/>cross-service ordering]
+    C --> D[Rule engine<br/>evidence to hypotheses]
+    D --> E{Decision rules<br/>evidence sufficient?}
+    E -- yes --> F[One root cause<br/>+ supporting evidence]
+    E -- no --> G[Abstention<br/>+ why not + next step]
+    F --> H[Optional LLM<br/>explains, never decides]
+    G --> H
 ```
 
-الواجهة تقرأ نفس المصادر الحقيقية (مسار مستودع Git محلي + ملفات لوج) وترجع
-القرار الحتمي كاملًا حتى لو لم يكن هناك مفتاح موديل: في هذه الحالة يظهر قسم
-الشرح كـ "غير متاح" مع السبب، ولا يُفقد القرار.
+- **Collectors** read real sources only: a local git diff, saved
+  evidence files, or a live pod via `kubectl get` / `kubectl logs`.
+  Nothing is typed into the page and nothing is fabricated.
+- **Extractors** turn each source into typed observations. A fatal log
+  block must end the log; anything after it means it was handled.
+- **Correlation** proves context: a container log only diagnoses when
+  the pod termination proves the crash (matching exit code), a kernel
+  OOM line only counts for the same container within 5 seconds, and a
+  cross-service bundle only claims causation with a declared
+  dependency, named upstream, correct ordering, and a bounded window.
+- **The rule engine** weighs evidence against versioned rules
+  (`rules/rules.config.json`) and either selects one hypothesis or
+  abstains under the contract in
+  [docs/EVIDENCE_AND_ABSTENTION.md](docs/EVIDENCE_AND_ABSTENTION.md).
+- **The LLM is optional** and downstream of the decision: it receives
+  only the finished, redacted request, writes prose, and its output is
+  validated. Without it you still get the full decision and
+  deterministic guidance.
 
-| متغير البيئة | الافتراضي | المعنى |
+## What it can diagnose
+
+| ID | Failure type | Typical evidence |
 |---|---|---|
-| `AUTORCA_WEB_HOST` | `127.0.0.1` | عنوان الاستماع. |
-| `AUTORCA_WEB_PORT` | `5000` | منفذ الاستماع (`PORT` يعمل أيضًا). |
-| `AUTORCA_WEB_TOKEN` | غير مضبوط | توكن صريح؛ كل طلب يتطلب `Authorization: Bearer <token>` أو `X-AutoRCA-Token`. |
-| `AUTORCA_WEB_TOKEN_FILE` | غير مضبوط | ملف توكن محدد صراحة (0600)؛ غيابه خطأ عند البدء. |
-| `AUTORCA_ALLOWED_ROOTS` | **إلزامي** | قائمة مجلدات موجودة مفصولة بـ `:`؛ أي مسار خارجها يُرفض، والخادم يرفض البدء بدونها دائمًا حتى على loopback. |
-| `AUTORCA_HISTORY_DIR` | غير مضبوط (مغلق) | مسار مطلق لسجل تحقيقات اختياري: ملخصات منقحة فقط، آخر 200، مجلد 0700 وملف 0600. |
-| `AUTORCA_MAX_FILE_BYTES` | `8 MiB` | سقف حجم الملف الواحد؛ السقف الصلب 64 MiB وقيمة أكبر ترفض البدء. |
-| `AUTORCA_RATE_LIMIT` | `10` | أقصى عدد طلبات تحليل لكل عميل داخل النافذة. |
-| `AUTORCA_RATE_WINDOW_SECONDS` | `60` | طول النافذة الزمنية بالثواني. |
+| FT001 | Missing environment variable | Fatal message naming the variable; crashed-pod proof for container logs (Python, Node, Java, Go) |
+| FT002 | Missing dependency | `ModuleNotFoundError` / `Cannot find module` fatal tail + crash proof |
+| FT003 | Port conflict | `EADDRINUSE` / address-in-use fatal shape, no recovery after it |
+| FT004 | Import error | `cannot import name X from Y` with resolved absolute path, exactly one, at the tail |
+| FT005 | Docker build failure | Final `failed to solve` line; abstains if a more precise cause marker is present |
+| FT006 | Test failure | pytest summary tail; failed count equals distinct `FAILED` nodeids; no collection/setup errors |
+| FT007 | Failing liveness probe | Probe-failure evidence with pod state |
+| FT008 | Missing required input/secret | GitHub Actions tail: `Input required and not supplied: NAME` (the message cannot distinguish secret from plain input, and the report says so) |
+| FT009 | Dependency unreachable | Connection-refused fatal tail + crash proof |
+| FT010 | Permission denied | Permission-denied fatal shape (Java needs the exact suffix) |
+| FT011 | Container OOM | `OOMKilled` termination; optional kernel correlation for the same container |
+| FT012 | Image pull failure | `ImagePullBackOff` / `ErrImagePull` with events |
+| FT013 | Missing ConfigMap or Secret | Referenced object or key missing in pod events |
+| FT014 | Bad command | Container cannot execute its command, exact reason |
+| FT015 | Unschedulable pod | `FailedScheduling` with reasons |
 
-المصادر في الويب: traceback وdocker log وCI log وKubernetes pod/events
-وDocker events وkernel log، بمسار على الخادم أو رفع multipart في الذاكرة
-فقط (لا يُكتب على القرص أبدًا)، والمستودع اختياري عند تقديم أدلة.
+Symptom types (FT005, FT006) claim only what the evidence proves —
+"the build failed at this step", "these tests failed" — never why.
+The full evidence standard and abstention cases for every type are in
+[docs/EVIDENCE_AND_ABSTENTION.md](docs/EVIDENCE_AND_ABSTENTION.md).
 
-من Sprint 5 أصبح **التوكن والجذور إلزاميين دائمًا**، حتى على loopback. عند عدم
-ضبط `AUTORCA_WEB_TOKEN` يُولَّد توكن ويُكتب في ملف 0600، ويُطبع **مسار الملف
-فقط** (القيمة لا تُطبع ولا تُسجَّل). المصادر بالترتيب: `AUTORCA_WEB_TOKEN`، ثم
-`AUTORCA_WEB_TOKEN_FILE`، ثم `$XDG_RUNTIME_DIR/autorca/web.token` أو
-`~/.config/autorca/web.token`. افتح الصفحة كـ`http://127.0.0.1:5000/#t=<token>`
-لتسجيل الدخول بدون كتابة التوكن. المسارات تبقى **مطلقة** كما هي، وتُحل من
-الجذور المسموحة فقط.
+## Quick start
 
-## طبقة شرح LLM (Phase 1)
-
-القرار لا يزال حتميًا بالكامل. عند استخدام الخيار `--llm` يصبح التدفق:
-
-```
-Real Git/files → AnalysisPipeline → RCARequest → LLM
-                                            → FinalRCA schema
-                                            → FinalRCAValidator → JSON result
-```
-
-الـ LLM يستقبل فقط `RCARequest` المقصوص والمبني بواسطة
-`RCARequestBuilder`، ولا يستقبل مصادر الحادث الخام كوسائط منفصلة. ولا يوجد
-fallback إلى Fake أو نتيجة ثابتة في مسار التشغيل الحقيقي.
-
-شغّل المسار الحقيقي بعد ضبط الإعدادات في البيئة (لا تضع المفتاح في Git):
+### CLI
 
 ```bash
-export AUTORCA_LLM_MODEL=<model-name>
-export AUTORCA_LLM_API_KEY=<secret>
-python3 -m cli.main analyze \
-  --repo /path/to/real/git/repo \
-  --environment production \
-  --traceback /path/to/real/traceback.txt \
-  --llm
+git clone https://github.com/MomenLotfy/AutoRCA.git
+cd AutoRCA
+./install.sh
+autorca analyze --repo /path/to/repo --environment production \
+  --traceback failure.txt
 ```
 
-يدعم `AUTORCA_LLM_BASE_URL` بوابات OpenAI-compatible، وقيمته الافتراضية
-`https://api.openai.com/v1`. عند غياب المفتاح أو النموذج يفشل الأمر بوضوح.
-الاختبارات تستخدم `FakeLLMClient` داخل `tests/` فقط ولا تحتاج إنترنت أو API.
-
-## السيناريوهات الحقيقية (Phase 3)
-
-ينشئ هذا الأمر ثلاثة incidents مؤقتة من مصادر حقيقية ثم يشغّل عليها
-`GitCollector` و`FileCollector` والـ pipeline:
+The checkout is the installation; upgrading is `git pull`. A
+Kubernetes pod, collected for you (needs kubectl access):
 
 ```bash
-python3 real_scenarios.py
+autorca k8s my-pod -n production
 ```
 
-السيناريوهات هي: commit حقيقي يحذف `PORT` مع traceback ناتج من تشغيل Python،
-استيراد package غير موجودة مع `ModuleNotFoundError` حقيقي، وعملية server ثانية
-تحاول استخدام منفذ محجوز وتحصل على `Address already in use`. يطبع التقرير
-commit SHA الحقيقي والملف والـ command المستخدم. بدون `--llm` تكون نتيجة LLM
-موسومة حرفيًا `NOT VERIFIED` ولا تُستخدم نتيجة بديلة.
-
-لتشغيل المسار الكامل مع مزود LLM حقيقي:
+Saved evidence files, machine-readable output:
 
 ```bash
-python3 real_scenarios.py --llm
+autorca analyze --repo /path/to/repo --environment production \
+  --k8s-pod pod.json --docker-log previous.log --format json
 ```
 
-إذا لم تكن credentials مهيأة، يفشل الأمر بوضوح ولا يدّعي اكتمال التحقق.
+Every flag is explained in
+[docs/OPTIONS_REFERENCE.md](docs/OPTIONS_REFERENCE.md). Exit codes:
+`0` diagnosed, `2` abstained, `1` analysis failed, `3` unsupported
+platform, `64` usage error — so a pipeline can fail, warn, or continue
+based on the verdict.
 
-## الاستخدام البرمجي
+### Example
 
-```python
-from pipeline import AnalysisPipeline, PipelineInput
+Real recorded incident from the evaluation corpus (a Node pod that
+crashed on a missing environment variable):
 
-pipeline = AnalysisPipeline.from_config_files(
-    rules_config_path="rules/rules.config.json",
-    taxonomy_path="taxonomy/taxonomy.yaml",
-)
-
-result = pipeline.run(
-    PipelineInput(
-        analysis_id="AR20260716-001",
-        sources={
-            "traceback": open("traceback.txt").read(),
-            "git_diff": open("diff.patch").read(),
-        },
-    )
-)
-
-print(result.selected)          # Hypothesis المختارة أو None
-print(result.evidence_list)     # كل الأدلة المستخلصة
-print(result.hypotheses)        # كل الفرضيات (selected/rejected/low_confidence)
+```bash
+autorca analyze --repo "$PWD" --environment production --no-diff \
+  --k8s-pod evaluation/corpus/incidents/INC-FT001-10/pod.json \
+  --docker-log evaluation/corpus/incidents/INC-FT001-10/previous.log
 ```
 
-حدود تنقية السجلات (المدعوم وغير المدعوم) موثّقة في
-[`docs/LOGGING_SUPPORTED_USAGE.md`](docs/LOGGING_SUPPORTED_USAGE.md).
+```text
+Root Cause Analysis
+----------------------------------------
 
-## هيكل المشروع
+Root Cause: Missing environment variable (FT001)
+  A required environment variable is missing at runtime.
+Confidence (rule weight, not a probability): 0.55
+Severity: high
 
-```
-autorca/
-├── taxonomy/taxonomy.yaml
-├── schemas/                     # عقود JSON Schema (مُتحقَّق منها آليًا)
-├── rules/rules.config.json      # كل الأوزان والقواعد والحدود وfix_hints
-├── config/rules_config.py       # نقطة تحميل وتحقق موحّدة
-├── collectors/                  # مصادر حقيقية
-│   ├── git_collector.py         # git diff فعلي عبر subprocess
-│   └── file_collector.py        # قراءة ملفات log/traceback حقيقية
-├── extractors/                  # Raw Input → Observation
-├── evidence/evidence_builder.py # Observation → Evidence
-├── engine/
-│   ├── rule_engine.py           # Evidence → Hypothesis
-│   └── scoring_engine.py        # raw score → confidence
-├── rca_request/rca_request_builder.py  # Hypothesis المختارة → حمولة الـ LLM
-├── validation/final_rca_validator.py   # يتحقق من التزام مخرج الـ LLM
-├── reporting/incident_report_renderer.py  # تقرير نصي مقروء (حتمي بالكامل)
-├── cli/main.py                  # نقطة الدخول الحقيقية: autorca analyze
-├── pipeline.py                  # نقطة الدخول الموحّدة (Orchestrator)
-├── demo_run.py                  # سكريبت تعليمي ببيانات ثابتة (وليس CLI الحقيقي)
-├── tests/
-│   ├── test_rules_config.py
-│   ├── test_smoke.py
-│   ├── test_rca_request_builder.py
-│   ├── test_schema_validation.py
-│   ├── test_final_rca_validator.py
-│   └── test_collectors_and_cli.py
-└── docs/TECHNICAL_DEBT.md
+Supporting Evidence:
+  [+] Docker output -- rule CR022
+      Error: Missing required environment variable: DATABASE_URL
+
+Contradicting Evidence:
+  None found.
+
+Next Step:
+  Restore the missing environment variable and redeploy the service.
+  [Deterministic guidance for FT001]
+
+Extraction: 6 completed, 13 skipped, 0 failed
 ```
 
-## أنواع الأعطال المدعومة
+### Web UI
 
-| الرمز | النوع | المصادر |
-|---|---|---|
-| FT001 | Missing Environment Variable | traceback, git diff, CI log, docker log، وKubernetes logs لـ Node/Java/Go برسالة صريحة وإثبات تحطم الـ pod |
-| FT002 | Missing Dependency | traceback, git diff، وKubernetes logs لـ Node/Java/Go مع إثبات التحطم |
-| FT003 | Port Conflict | docker log، وKubernetes logs مع إثبات التحطم |
-| FT011 | Container Memory Limit OOM | docker events + kernel log، أو `--k8s-pod` |
-| FT012 | Image Pull Failure | `--k8s-pod` |
-| FT013 | Missing ConfigMap or Secret | `--k8s-pod` |
-| FT007 | failing_liveness_probe | Kubernetes |
-| FT009 | dependency_unreachable | Kubernetes |
-| FT010 | permission_denied | Kubernetes |
-| FT014 | bad_command | Kubernetes |
-| FT015 | unschedulable_pod | Kubernetes |
-| FT004-FT006, FT008 | معرَّفة في Taxonomy فقط | - |
+The web server refuses to start without allowed roots and a token —
+even on loopback:
 
-### تشخيص OOM
+```bash
+AUTORCA_ALLOWED_ROOTS=/path/to/evidence python3 web_app.py
+# http://127.0.0.1:5000
+```
 
-~~~bash
-docker events --since <start> --until <end> --format '{{json .}}' > docker_events.jsonl
-sudo journalctl -k -o short-unix --since "@<start>" --until "@<end>" > kernel.log
-python -m cli.main analyze --repo "$PWD" --environment local --no-diff \
-  --docker-events "$PWD/docker_events.jsonl" --kernel-log "$PWD/kernel.log"
-~~~
+In the UI you point at evidence files by path or upload them
+(in-memory only, never written to disk); the repo field is optional
+when evidence files are supplied. Investigation history is opt-in
+(`AUTORCA_HISTORY_DIR`), stores redacted summaries only, and is off by
+default. Operating it — token sources and rotation, limits,
+troubleshooting — is covered in [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-لا يشخّص إلا لو سطر OOM من النوع `CONSTRAINT_MEMCG` وحدث `die` بكود 137 لنفس الـ container خلال 5 ثوانٍ، وإلا يمتنع.
-مدعوم: cgroup v2 مع systemd driver. الويب يستقبل المصدرين بمسار أو رفع.
-سجل الـ kernel قد يحتوي اسم الجهاز؛ احذفه قبل المشاركة.
+### Docker
 
-أكواد الخروج: `0` تشخيص، `2` امتناع، `1` فشل، `3` منصة غير مدعومة.
+```bash
+docker run --rm ghcr.io/momenlotfy/autorca:0.2.0 --version
+```
 
-## الأمان: الوصول للملفات (Sprint 5)
+The image is published to GHCR on each release tag
+(`ghcr.io/momenlotfy/autorca:<version>`); pin by digest in
+production. The default mode is the one-shot CLI over saved files;
+the web UI runs by overriding the entrypoint, with the same mandatory
+token and allowed roots and no baked-in defaults. There is no kubectl
+in the image, by design: live collection needs cluster credentials,
+which belong on your machine, not in a published image. Details in
+[docs/RUNBOOK.md](docs/RUNBOOK.md).
 
-كل قراءة ملف تمر على `access.AccessPolicy` (خمس دوال، `AuthorizedFile` /
-`AuthorizedDir`)، و`FileCollector` و`GitCollector` يأخذان الكائنات لا المسارات.
-الضمانات والقيود الكاملة — بما فيها سياسة الـhard link، حدود الحجم، سياسة
-الـworktrees، وحدود لينكس/ماك/ويندوز — في `docs/SECURITY_FILE_ACCESS.md`.
+### GitHub Action
 
-ملخص التغييرات الخارجية في Sprint 5:
-
-| التغيير | الأثر |
-|---|---|
-| توكن الويب إلزامي | أي سكربت ينادي `/api/analyze` بلا توكن يرجع 401 |
-| الجذور إلزامية (ويب وCLI) | مسار برّه الجذور يرجع رسالة موحدة (400 ويب / exit 1 في CLI) |
-| رسالة رفض واحدة | لا تفريق بين «غير موجود» و«برّه الجذر» و«غير مسموح» |
-| `--allow-root` في CLI | الملفات برّه `--repo` تحتاج `--allow-root` |
-| worktrees مرفوضة افتراضيًا | تحتاج `AUTORCA_GIT_DIRS` |
-| alternates مرفوض | مستودع فيه `objects/info/alternates` يتوقف |
-| ويندوز مرفوض عند البدء | `exit 2` برسالة واحدة، بلا traceback |
-
-## التثبيت
-
-~~~bash
-bash install.sh
-autorca k8s <pod> -n <namespace>
-autorca analyze --k8s-pod pod.json
-~~~
-
-أو بدون تثبيت Python (تحليل ملفات محفوظة فقط):
-
-~~~bash
-docker build -t autorca .
-docker run --rm --network none -v "$PWD:/data:ro" autorca analyze --k8s-pod pod.json
-~~~
-
-نفس الصورة بتشغّل الويب بتجاوز الـ entrypoint. التوكن والجذور
-المسموحة إلزاميين زي التثبيت المحلي بالظبط، والصورة مفيهاش قيم
-افتراضية لأي واحد فيهم، والخادم بيرفض البدء من غيرهم. مفيش
-kubectl في الصورة بقرار مقصود: الجمع الحي محتاج بيانات اعتماد
-الـ cluster، ومكانها التثبيت المحلي مش الصورة.
-
-    docker run --rm -p 127.0.0.1:5000:5000 \
-      -e AUTORCA_WEB_HOST=0.0.0.0 \
-      -e AUTORCA_ALLOWED_ROOTS=/data \
-      -e AUTORCA_WEB_TOKEN_FILE=/run/secrets/autorca_token \
-      -v "$PWD/evidence:/data:ro" \
-      -v "$PWD/autorca_token:/run/secrets/autorca_token:ro" \
-      --entrypoint python autorca /app/web_app.py
-
-انشر البورت على loopback بس إلا لو فيه proxy بيقدّم TLS قدامها.
-التاريخ الاختياري: ضيف AUTORCA_HISTORY_DIR=/history و named volume
-على /history؛ الصورة مجهزاه بملكية uid 10001 وصلاحية 0700، وأي
-bind mount لازم يكون كده أصلًا وإلا التاريخ هيترفض من غير ما
-التشخيص يضيع.
-
-## تحليل pod بأمر واحد
-
-~~~bash
-python -m collectors.k8s_collect <pod> -n <namespace> [--context C] [--repo /path/to/app]
-~~~
-
-يستخدم `kubectl get` و `kubectl logs` فقط، ويحذف env و command و annotations قبل الحفظ.
-`bash lab/k8s_lab.sh` يصنع أعطالًا حقيقية على cluster تجريبي (kind) ويقيس نتيجة الأداة.
-
-## التشغيل داخل CI/CD
-
-~~~yaml
+```yaml
 - uses: actions/checkout@v4
   with: {fetch-depth: 2}
 - if: failure()
-  uses: MomenLotfy/AutoRCA@main   # ثبّته على commit SHA
+  uses: MomenLotfy/AutoRCA@main   # pin to a commit SHA in production
   with:
     k8s-pod: pod.json
-~~~
+```
 
-المخرجات: `status` و `reason` و `root-cause` و `report`. الامتناع لا يُفشل الـ job إلا مع `fail-on-abstain: "true"`.
-لـ GitLab و Jenkins راجع `integrations/`. ومن الـ CLI: `--format json` (خطأ الأمر = `64`).
+Outputs: `status`, `reason`, `root-cause`, `report`. An abstention
+does not fail the job unless `fail-on-abstain: "true"`. GitLab and
+Jenkins templates exist under `integrations/` but are not tested on a
+real runner yet; do not rely on them as proven.
 
-## حالة المشروع والناقص
+## Configuration
 
-- [x] Kubernetes: OOMKilled من `kubectl get pod -o json` (CrashLoopBackOff عرض، وسببه من الـ logs)
-- [x] Logs لـ Node/Java/Go والـ missing-env، بشرط إثبات تحطم الـ pod؛ الغامض يمتنع
-- [x] تقرير أوضح: الحكم أولًا، ثقة موسومة كوزن قاعدة، أدلة مناقضة وخطوة تالية حتمية
-- [x] الويب: كل المصادر بمسار أو رفع في الذاكرة، وسجل تحقيقات اختياري منقح
-- [x] مخرج JSON بدون LLM وتكامل GitHub Actions (قوالب GitLab و Jenkins غير مجرّبة على runner حقيقي بعد)
-- [x] قياسات أداء مؤرخة (`docs/PERFORMANCE.md`) وسجل العمليات الفرعية (TD-011)
-- [x] إصدار واحد المصدر 0.2.0 وCHANGELOG وصورة مثبّتة الـ digest بقائمة نسخ صريحة ودليل تشغيل (`docs/RUNBOOK.md`)
-- [x] نشر الصورة على GHCR عند دفع tag إصدار vX.Y.Z فقط (أول نشر عند tag v0.2.0؛ دفع الفروع لا ينشر أبدًا)
-- [ ] اختبار مستقل على أعطال حقيقية من خارج الـ corpus (63 حادثة؛ تشخيص صحيح 37، امتناع خاطئ 0.1395، تشخيص خاطئ صفر)
-- [ ] Correlation زمني عام عبر الخدمات (الموجود: OOM وربط log الـ pod بتحطمه)
-- [ ] FT004-FT006 وFT008: معرَّفة في Taxonomy فقط، بلا تشخيص بعد
+The variables you are most likely to meet; the full list is in
+[docs/OPTIONS_REFERENCE.md](docs/OPTIONS_REFERENCE.md).
 
-## الترخيص
+| Variable | Meaning |
+|---|---|
+| `AUTORCA_ALLOWED_ROOTS` | **Mandatory for the web server**: colon-separated existing directories; any path outside them is refused. |
+| `AUTORCA_WEB_TOKEN` / `AUTORCA_WEB_TOKEN_FILE` | Web access token, explicit or from a `0600` file; otherwise one is generated to a `0600` file and only its path is printed. |
+| `AUTORCA_HISTORY_DIR` | Opt-in redacted investigation history (last 200 records). |
+| `AUTORCA_MAX_FILE_BYTES` | Per-file read cap (default 8 MiB, hard ceiling 64 MiB). |
+| `AUTORCA_LLM_MODEL` / `AUTORCA_LLM_API_KEY` / `AUTORCA_LLM_BASE_URL` | Optional LLM explanation (`--llm`); OpenAI-compatible gateways supported. |
 
-MIT — راجع `LICENSE`.
+File access is policy-checked everywhere: reads stay inside allowed
+roots, refusals are uniform (no existence oracle), uploads are capped
+and never touch disk, and secrets are redacted before reporting. See
+[docs/SECURITY_FILE_ACCESS.md](docs/SECURITY_FILE_ACCESS.md).
+
+## Evaluation
+
+Quality is measured, not asserted:
+
+- **Corpus**: 74 incidents under `evaluation/corpus/` — real
+  recordings from kind labs and GitHub Actions, plus hand-shaped
+  fixtures labeled as such. Decoys (handled/passing evidence that
+  looks like a failure) and abstain cases are first-class.
+- **Gate**: `python -m evaluation.gate` fails on any diff from the
+  recorded baseline. False diagnoses on the corpus: zero. Incorrect
+  abstentions are measured and published, not hidden.
+- **Labs**: 15 language scenarios (Node/Java/Go/Python) and 8 hard
+  scenarios on a real kind cluster, including correct abstentions;
+  both must finish with 0 wrong diagnoses.
+- **Performance**: dated measurements in
+  [docs/PERFORMANCE.md](docs/PERFORMANCE.md), from one machine, labeled
+  as such.
+
+Not yet measured, and therefore not claimed: an independent test on
+real production failures from outside the corpus, GitLab/Jenkins on
+real runners, and AWS/metrics/database sources. See
+[docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Limitations
+
+- Evidence in, verdict out: AutoRCA does not watch your cluster, page
+  you, or fix anything. It makes the first diagnosis fast and
+  auditable.
+- Narrow on purpose: an ambiguous crash (a bare `NullPointerException`,
+  a handled error, a log that merely mentions a variable) abstains.
+  Wording variants are added only with their own recordings.
+- FT006 understands pytest output; other test frameworks are not
+  claimed. FT008 understands the GitHub Actions shape only.
+- The cross-service bundle is CLI-only today; web bundle input is
+  deferred.
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md):
+
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — what it does, who it
+  helps, first analysis in each interface.
+- [docs/OPTIONS_REFERENCE.md](docs/OPTIONS_REFERENCE.md) — every CLI
+  flag, web field, environment variable, Action input/output, and
+  exit code.
+- [docs/SCENARIOS.md](docs/SCENARIOS.md) — detailed worked scenarios.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the engine works
+  inside.
+- [docs/EVIDENCE_AND_ABSTENTION.md](docs/EVIDENCE_AND_ABSTENTION.md) —
+  the evidence standard for FT001–FT015.
+- [docs/EVALUATION.md](docs/EVALUATION.md) — corpus, baseline, gate,
+  labs.
+- [docs/FAQ.md](docs/FAQ.md) — common questions, honest limitations.
+- [docs/RUNBOOK.md](docs/RUNBOOK.md) — operating the web server and
+  image.
+- [docs/RELEASING.md](docs/RELEASING.md) and
+  [CHANGELOG.md](CHANGELOG.md) — versioning, releases, changes.
+- [docs/adr/](docs/adr/) — architecture decision records.
+
+## Contributing
+
+Recordings first, diagnosis code second: a new failure shape starts
+as real recorded evidence, then positive and negative tests, then the
+rule. Corpus fixture flips and baseline transitions are separate,
+explicit commits so every behavior change stays attributable. Run
+`python -m pytest -q` and `python -m evaluation.gate` before proposing
+a change; the gate must show no diff unless the transition is the
+point of the change and is documented as such.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
