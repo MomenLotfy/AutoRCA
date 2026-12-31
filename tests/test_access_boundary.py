@@ -43,6 +43,7 @@ ALLOWED_PREFIXES = {
 }
 ALLOWED_FILES = {
     "collectors/k8s_collect.py": "read-only kubectl (get, logs) and writes the sanitized evidence",
+    "collectors/ci_collect.py": "read-only gh run view (status, failed logs) and writes the redacted ci_log evidence; no token read or stored",
     "integrations/run_ci.py": "writes the report and CI outputs only; reads no input",
     "llm/openai_client.py": "عميل الموديل (مسموح في المواصفات)",
     "collectors/git_collector.py": "subprocess لتشغيل git (5D)",

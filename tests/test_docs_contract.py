@@ -61,8 +61,8 @@ def test_no_stale_or_unearned_claims():
     assert "not published" not in RUNBOOK
     assert "لم تُنشر بعد" not in README
     assert "published to GHCR on each release tag" in RUNBOOK
-    assert "نشر الصورة على GHCR" in README
-    assert "غير مجرّبة على runner حقيقي" in README
+    assert "published to GHCR on each release tag" in README
+    assert "not tested on a\nreal runner" in README or "not tested on a real runner" in README
 
 
 def test_runbook_covers_operations_and_exit_codes():
