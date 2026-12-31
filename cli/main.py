@@ -135,6 +135,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--k8s-pod", default=None, help="Output of: kubectl get pod NAME -o json.")
     analyze.add_argument("--k8s-events", default=None, help="Output of: kubectl get events -o json.")
     analyze.add_argument("--ci-log", default=None, help="Path to a real CI log file.")
+    analyze.add_argument("--test-output", default=None, help="Path to a real pytest output file.")
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
@@ -223,11 +224,14 @@ def collect_sources(args: argparse.Namespace, git_collector: GitCollector, polic
         sources["k8s_events"] = _read_source(policy, args.k8s_events)
     if args.ci_log:
         sources["ci_log"] = _read_source(policy, args.ci_log)
+    if args.test_output:
+        sources["test_output"] = _read_source(policy, args.test_output)
 
     if not sources:
         raise CLIError(
             "No incident data collected. Provide at least one of --traceback, "
-            "--docker-log, --ci-log, or allow git diff collection (do not pass --no-diff)."
+            "--docker-log, --ci-log, --test-output, or allow git diff collection "
+            "(do not pass --no-diff)."
         )
 
     return sources

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT006-03",
+  "description": "Recorded pytest passing evidence (INC-FT006-03).",
+  "environment": "local",
+  "sources": {
+    "test_output": "test_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "Recorded local pytest run: all tests passed; one test prints an expected KeyError traceback it asserts on (DECOY-02 shape as test_output). Summary shows 0 failed, so abstain.",
+  "tags": [
+    "decoy",
+    "ft006",
+    "real-recording",
+    "test_output_echo"
+  ]
+}

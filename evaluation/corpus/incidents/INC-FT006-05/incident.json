@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "INC-FT006-05",
+  "description": "Recorded pytest error evidence (INC-FT006-05).",
+  "environment": "local",
+  "sources": {
+    "test_output": "test_output.txt"
+  },
+  "expected": {
+    "outcome": "abstain",
+    "failure_type": null,
+    "root_cause_label": null,
+    "key_evidence": []
+  },
+  "rationale": "Recorded local pytest run: a fixture raised at setup, so the summary counts an error, not a failure. Error is not test failure; abstain.",
+  "tags": [
+    "genuine_abstention",
+    "ft006",
+    "real-recording",
+    "pytest"
+  ]
+}

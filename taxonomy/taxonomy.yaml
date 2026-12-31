@@ -103,8 +103,8 @@ failure_types:
     type: test_failure
     category: testing
     label: "Unit Test Failure"
-    description: "فشل واحد أو أكثر من الاختبارات الآلية أثناء الـ CI"
-    status: planned
+    description: "فشل واحد أو أكثر من الاختبارات الآلية في تشغيل pytest ملخّصه وسطور FAILED متسقان؛ الدليل يثبت فشل الاختبارات ولا يثبت سببه"
+    status: implemented
     default_severity: medium
     tags: [ci, testing]
     examples:
