@@ -55,7 +55,11 @@ def collect(run_id: str, repo: str | None, out: Path) -> str:
         log = _gh(*base, "--log")
     if log.returncode != 0 or not log.stdout.strip():
         raise RuntimeError(redact_text(log.stderr.strip()) or "no logs returned for this run")
-    (out / "ci_log.txt").write_text(redact_text(log.stdout), encoding="utf-8")
+    lines = []
+    for line in log.stdout.splitlines():
+        parts = line.split("\t", 2)
+        lines.append(parts[2] if len(parts) == 3 else line)
+    (out / "ci_log.txt").write_text(redact_text("\n".join(lines) + "\n"), encoding="utf-8")
     return conclusion
 
 
