@@ -1,269 +1,71 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>AutoRCA — incident analysis</title>
-    <link rel="stylesheet" href="/styles.css">
-  </head>
-  <body>
-    <div class="page">
-      <header class="masthead">
-        <div class="masthead__identity">
-          <span class="mark">Auto<b>RCA</b></span>
-          <span class="masthead__note">Evidence-based root cause analysis</span>
-        </div>
-        <p class="masthead__policy">The rule engine decides. The model only explains.</p>
-      </header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoRCA — incident analysis</title><link rel="stylesheet" href="/styles.css"></head>
+<body><div class="page">
+<header class="masthead"><div class="masthead__identity"><span class="mark">Auto<b>RCA</b></span><span class="masthead__note">Evidence-based root cause analysis</span></div><p class="masthead__policy">The rule engine decides. The model only explains.</p></header>
+<section class="intro"><p class="eyebrow">REAL INCIDENT INPUT</p><h1>Read one failure from its own evidence.</h1>
+<p class="lede">Point AutoRCA at a repository and the evidence the failure left behind. The deterministic engine decides the root cause — or abstains when the evidence is not enough.</p>
+<div class="chips"><span>engine decides</span><span>evidence justifies</span><span>LLM only explains</span><span>insufficient evidence → abstain</span></div></section>
+<main class="layout">
+<form id="analysis-form" class="card form" novalidate>
+<div class="form__head"><h2>New analysis</h2><span class="form__route">POST /api/analyze</span></div>
+<label class="field"><span class="field__label">Repository path <em>(optional if evidence files given)</em></span>
+<input name="repo" placeholder="~/Desktop/AutoRCA" autocomplete="off" spellcheck="false">
+<span class="field__hint">Must be under an allowed root. Evidence-only runs work without it.</span></label>
+<div class="field-row">
+<label class="field"><span class="field__label">Environment</span><select name="environment" required><option value="production">Production</option><option value="staging">Staging</option><option value="local">Local</option></select></label>
+<label class="field"><span class="field__label">Commit <em>(optional)</em></span><input name="commit" placeholder="latest" autocomplete="off" spellcheck="false"></label></div>
+<label class="field"><span class="field__label">Repository name <em>(optional)</em></span><input name="full_name" placeholder="org/repository" autocomplete="off" spellcheck="false"></label>
+<p class="eyebrow sources-label">EVIDENCE SOURCES</p>
+<p class="field__hint">Give a server path or upload the file — not both for one source. Uploads stay in server memory and are never written to disk.</p>
+<div class="source"><div class="source__head"><span class="source__name">traceback</span><span class="source__sub">Python / app traceback</span><label class="upload">Upload<input name="traceback_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="traceback" placeholder="/path/to/traceback.txt" autocomplete="off" spellcheck="false" aria-label="Traceback path"></div>
+<div class="source"><div class="source__head"><span class="source__name">docker_log</span><span class="source__sub">Container output</span><label class="upload">Upload<input name="docker_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="docker_log" placeholder="/path/to/container.log" autocomplete="off" spellcheck="false" aria-label="Docker log path"></div>
+<div class="source"><div class="source__head"><span class="source__name">ci_log</span><span class="source__sub">CI job log</span><label class="upload">Upload<input name="ci_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="ci_log" placeholder="/path/to/ci.log" autocomplete="off" spellcheck="false" aria-label="CI log path"></div>
+<div class="source"><div class="source__head"><span class="source__name">k8s_pod</span><span class="source__sub">Pod describe / status</span><label class="upload">Upload<input name="k8s_pod_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="k8s_pod" placeholder="/path/to/pod.json" autocomplete="off" spellcheck="false" aria-label="k8s pod path"></div>
+<div class="source"><div class="source__head"><span class="source__name">k8s_events</span><span class="source__sub">Cluster events</span><label class="upload">Upload<input name="k8s_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="k8s_events" placeholder="/path/to/events.json" autocomplete="off" spellcheck="false" aria-label="k8s events path"></div>
+<div class="source"><div class="source__head"><span class="source__name">docker_events</span><span class="source__sub">Docker daemon events</span><label class="upload">Upload<input name="docker_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="docker_events" placeholder="/path/to/docker-events.log" autocomplete="off" spellcheck="false" aria-label="Docker events path"></div>
+<div class="source"><div class="source__head"><span class="source__name">kernel_log</span><span class="source__sub">Kernel log (dmesg)</span><label class="upload">Upload<input name="kernel_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="kernel_log" placeholder="/path/to/kernel.log" autocomplete="off" spellcheck="false" aria-label="Kernel log path"></div>
+<div class="source"><div class="source__head"><span class="source__name">test_output</span><span class="source__sub">Test runner output</span><label class="upload">Upload<input name="test_output_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="test_output" placeholder="/path/to/pytest-output.txt" autocomplete="off" spellcheck="false" aria-label="Test output path"></div>
 
-      <section class="intro">
-        <p class="eyebrow">REAL INCIDENT INPUT</p>
-        <h1>Read one failure from its own evidence.</h1>
-        <p class="lede">Point AutoRCA at a local Git repository and the logs the failure produced, or upload the evidence files. It collects the diff and the logs, classifies what it finds, weighs the evidence, and returns one root cause with a confidence score. Every step is written down, so you can disagree with it.</p>
-      </section>
-
-      <form id="analysis-form" class="card form" novalidate>
-        <fieldset>
-          <legend>Incident sources</legend>
-          <div class="field-grid">
-            <label class="field field--wide">
-              <span class="field__label">Git repository path (optional if evidence files given)</span>
-              <input name="repo" placeholder="/path/to/local/repository" autocomplete="off" spellcheck="false">
-              <span class="field__hint">A local working copy. The latest commit diff is used unless you name a commit. Leave empty to analyze evidence files only.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Environment</span>
-              <select name="environment" required>
-                <option value="production">Production</option>
-                <option value="staging">Staging</option>
-                <option value="local">Local</option>
-              </select>
-              <span class="field__hint">Production raises the severity of the decision.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Commit</span>
-              <input name="commit" placeholder="Defaults to the latest commit" autocomplete="off" spellcheck="false">
-              <span class="field__hint">A SHA, tag or ref inside that repository.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Traceback or application log</span>
-              <input name="traceback" placeholder="/path/to/traceback.txt" autocomplete="off" spellcheck="false">
-              <span class="field__hint">The file the failure printed. One log source is enough.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Traceback or application log upload</span>
-              <input name="traceback_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">CI log</span>
-              <input name="ci_log" placeholder="/path/to/ci.log" autocomplete="off" spellcheck="false">
-              <span class="field__hint">A saved workflow or build log.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">CI log upload</span>
-              <input name="ci_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Test output (pytest)</span>
-              <input name="test_output" placeholder="/path/to/pytest-output.txt" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Saved pytest output. Diagnoses only that tests failed, never why.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Test output upload</span>
-              <input name="test_output_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Docker output</span>
-              <input name="docker_log" placeholder="/path/to/container.log" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Container stdout and stderr.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Docker output upload</span>
-              <input name="docker_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kubernetes pod file</span>
-              <input name="k8s_pod" placeholder="/path/to/pod.json" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Saved kubectl get pod -o json output for the failing pod.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kubernetes pod file upload</span>
-              <input name="k8s_pod_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kubernetes events file</span>
-              <input name="k8s_events" placeholder="/path/to/events.json" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Saved kubectl get events -o json output.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kubernetes events file upload</span>
-              <input name="k8s_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Docker events</span>
-              <input name="docker_events" placeholder="/path/to/docker-events.log" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Saved docker events output (OOM kill evidence).</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Docker events upload</span>
-              <input name="docker_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kernel log</span>
-              <input name="kernel_log" placeholder="/path/to/kernel.log" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Saved kernel log lines around the failure.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Kernel log upload</span>
-              <input name="kernel_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json">
-              <span class="field__hint">Or upload the file itself. It is held in server memory for this analysis only and never written to disk. Give a path or an upload for a source, not both.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Repository name</span>
-              <input name="full_name" placeholder="org/repository" autocomplete="off" spellcheck="false">
-              <span class="field__hint">Shown in the report. Defaults to the folder name.</span>
-            </label>
-
-            <label class="field">
-              <span class="field__label">Access token (required)</span>
-              <input name="token" type="password" placeholder="Only when the server asks for one" autocomplete="off">
-              <span class="field__hint">Required. The server prints its token file path at startup; open the page as <code>/#t=&lt;token&gt;</code> to fill this in automatically.</span>
-            </label>
-          </div>
-        </fieldset>
-
-        <div class="form__actions">
-          <label class="check">
-            <input type="checkbox" name="no_diff">
-            <span>Skip the Git diff and read only the logs</span>
-          </label>
-          <button type="submit" id="submit-button">Run analysis</button>
-        </div>
-
-        <p id="status" class="status" role="status" aria-live="polite" hidden></p>
-      </form>
-
-      <section id="empty-state" class="empty" aria-label="What a run produces">
-        <h2>Before you run it</h2>
-        <ol class="steps">
-          <li><span>The collectors read a real Git diff and real log files, by server path or by upload. Uploaded files stay in memory for the analysis and are never written to disk.</span></li>
-          <li><span>The rule engine turns what it read into evidence, weighs it against the configured rules, and picks one root cause or none.</span></li>
-          <li><span>The model receives only that finished request. It writes the explanation and the fix, and cannot change the decision.</span></li>
-        </ol>
-        <p class="empty__note">The analysis runs on this machine. A structured request leaves it only when a model key is configured.</p>
-      </section>
-
-      <section id="results" hidden>
-        <div class="result-banner">
-          <div class="result-banner__id">
-            <span class="eyebrow">ANALYSIS</span>
-            <strong id="incident-id">—</strong>
-          </div>
-          <span id="environment-badge" class="tag">—</span>
-        </div>
-
-        <article class="panel panel--decision">
-          <header class="panel__head">
-            <div>
-              <p class="eyebrow">DETERMINISTIC RESULT</p>
-              <h2>Root cause decision</h2>
-            </div>
-            <div class="confidence">
-              <strong id="confidence-value">—</strong>
-              <span>confidence (rule weight, not a probability)</span>
-            </div>
-          </header>
-
-          <div class="meter" aria-hidden="true"><span id="confidence-meter"></span></div>
-
-          <p class="root-cause" id="root-cause">—</p>
-
-          <div class="metrics">
-            <div><span>Severity</span><strong id="severity">—</strong></div>
-            <div><span>Commit</span><strong id="commit-sha">—</strong></div>
-            <div><span>Repository</span><strong id="repository">—</strong></div>
-          </div>
-
-          <div class="evidence-block">
-            <p class="eyebrow">SUPPORTING EVIDENCE</p>
-            <div id="evidence-list" class="evidence-list"></div>
-          </div>
-        </article>
-
-        <article class="panel">
-          <header class="panel__head">
-            <div>
-              <p class="eyebrow">MODEL EXPLANATION</p>
-              <h2 id="ai-heading">What happened, and what to do</h2>
-            </div>
-          </header>
-
-          <div id="ai-content" class="ai-grid">
-            <div class="ai-copy">
-              <p class="eyebrow">EXPLANATION</p>
-              <p id="explanation">—</p>
-              <p id="reasoning" class="reasoning"></p>
-            </div>
-            <div class="fix-card">
-              <p class="eyebrow">RECOMMENDED FIX</p>
-              <h3 id="fix-description">—</h3>
-              <ol id="fix-steps"></ol>
-            </div>
-          </div>
-
-          <div id="ai-unavailable" class="ai-unavailable" hidden>
-            <h3>The decision stands on its own</h3>
-            <p>The deterministic result above is complete: evidence, weights and severity were computed without a model. The written explanation was not generated for this run.</p>
-            <p id="llm-error" class="ai-unavailable__reason"></p>
-          </div>
-        </article>
-      </section>
-
-      <section id="history" class="panel" aria-label="Investigation history">
-        <header class="panel__head">
-          <div>
-            <p class="eyebrow">HISTORY</p>
-            <h2>Investigation history</h2>
-          </div>
-          <button type="button" id="history-refresh">Refresh history</button>
-        </header>
-        <p class="field__hint">Opt-in on the server (AUTORCA_HISTORY_DIR). Only redacted summaries are stored: outcome, root cause, source kinds and evidence ids. Raw logs, paths and tokens are never stored, so a past run cannot be re-run from here.</p>
-        <p id="history-status" class="status" role="status" aria-live="polite" hidden></p>
-        <div id="history-list" class="evidence-list"></div>
-        <pre id="history-detail" class="reasoning" hidden></pre>
-      </section>
-
-      <footer>
-        <span>AutoRCA reads local files or uploaded evidence held in memory. Nothing is pushed to your repository.</span>
-        <span>Analysis id <span id="footer-analysis-id">—</span></span>
-      </footer>
-    </div>
-    <script src="/app.js"></script>
-  </body>
-</html>
+<label class="field"><span class="field__label">Access token (required)</span>
+<input name="token" type="password" placeholder="Only when the server asks for one" autocomplete="off">
+<span class="field__hint">Required. Open the page as <code>/#t=&lt;token&gt;</code> to fill this in automatically.</span></label>
+<label class="check"><input type="checkbox" name="no_diff"><span>Skip the Git diff and read only the logs</span></label>
+<button type="submit" id="submit-button">▶&nbsp; Run analysis</button>
+<p id="status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="skeleton" class="skeleton" hidden aria-hidden="true"><span></span><span></span><span></span></div>
+</form>
+<div class="right">
+<section id="empty-state" class="panel empty" aria-label="What a run produces">
+<h2>Before you run it</h2><ol class="steps">
+<li><span>The collectors read a real Git diff and real log files, by server path or by upload. Uploaded files stay in memory for the analysis and are never written to disk.</span></li>
+<li><span>The rule engine turns what it read into evidence, weighs it against the configured rules, and picks one root cause or none.</span></li>
+<li><span>The model receives only that finished request. It writes the explanation and the fix, and cannot change the decision.</span></li></ol>
+<p class="empty__note">The analysis runs on this machine. A structured request leaves it only when a model key is configured.</p></section>
+<section id="results" hidden>
+<div class="result-banner"><div class="result-banner__id"><span class="eyebrow">ANALYSIS</span><strong id="incident-id">—</strong></div><span id="environment-badge" class="tag">—</span></div>
+<article class="panel panel--decision"><header class="panel__head"><div><p class="eyebrow">ROOT CAUSE DECISION</p><h2>Root cause decision</h2></div>
+<div class="confidence"><strong id="confidence-value">—</strong><span>rule weight</span></div></header>
+<div class="meter" aria-hidden="true"><span id="confidence-meter"></span></div>
+<p class="meter-note">Confidence is the matched rule's weight (rule weight, not a probability).</p>
+<p class="root-cause" id="root-cause">—</p>
+<div class="metrics"><div><span>SEVERITY</span><strong id="severity">—</strong></div><div><span>COMMIT</span><strong id="commit-sha">—</strong></div><div><span>REPOSITORY</span><strong id="repository">—</strong></div></div>
+<div class="evidence-block"><p class="eyebrow">◉ Evidence</p><div id="evidence-list" class="evidence-list timeline"></div></div></article>
+<article class="panel"><header class="panel__head"><div><p class="eyebrow">MODEL EXPLANATION</p><h2 id="ai-heading">What happened, and what to do</h2></div></header>
+<div id="ai-content" class="ai-grid"><div class="ai-copy"><p id="explanation">—</p><p id="reasoning" class="reasoning"></p></div>
+<div class="fix-card"><p class="eyebrow">RECOMMENDED FIX</p><h3 id="fix-description">—</h3><ol id="fix-steps"></ol></div></div>
+<div id="ai-unavailable" class="ai-unavailable" hidden><h3>The decision stands on its own</h3>
+<p>The deterministic result above is complete: evidence, weights and severity were computed without a model. The written explanation was not generated for this run.</p>
+<p id="llm-error" class="ai-unavailable__reason"></p></div>
+<p class="decision-note">○ The decision above is the engine's. This explanation only puts it into words — it cannot change the verdict.</p></article>
+</section>
+<section id="history" class="panel" aria-label="Investigation history — raw evidence is never stored">
+<header class="panel__head"><div><p class="eyebrow">HISTORY</p><h2>Investigation history</h2></div>
+<button type="button" id="history-refresh">Refresh history</button></header>
+<p class="field__hint">Opt-in on the server (AUTORCA_HISTORY_DIR). Only redacted summaries are stored; raw logs, paths and tokens never are.</p>
+<p id="history-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="history-list" class="evidence-list"></div><pre id="history-detail" class="reasoning" hidden></pre></section>
+</div></main>
+<footer><span>AutoRCA reads local files or uploaded evidence held in memory. Nothing is pushed to your repository.</span>
+<span>Analysis id <span id="footer-analysis-id">—</span></span></footer>
+</div><script src="/app.js"></script></body></html>

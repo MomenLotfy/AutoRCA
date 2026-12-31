@@ -92,10 +92,18 @@ form.addEventListener("submit", async (event) => {
   submitButton.textContent = "Running analysis…";
   form.setAttribute("aria-busy", "true");
   results.hidden = true;
-  setStatus(
-    "Reading the Git diff and the log files, classifying evidence, then asking the model to explain the decision.",
-    "loading",
-  );
+  document.querySelector("#skeleton").hidden = false;
+  const stages = [
+    "Reading the Git diff and the evidence files…",
+    "Classifying evidence against the configured rules…",
+    "Weighing the evidence and deciding, or abstaining…",
+  ];
+  let stage = 0;
+  setStatus(stages[stage], "loading");
+  const stageTimer = setInterval(() => {
+    stage = Math.min(stage + 1, stages.length - 1);
+    setStatus(stages[stage], "loading");
+  }, 1600);
 
   try {
     const headers = {};
@@ -132,6 +140,8 @@ form.addEventListener("submit", async (event) => {
   } catch (error) {
     setStatus(error.message || "The analysis could not run.", "error");
   } finally {
+    clearInterval(stageTimer);
+    document.querySelector("#skeleton").hidden = true;
     submitButton.disabled = false;
     submitButton.textContent = "Run analysis";
     form.removeAttribute("aria-busy");
@@ -173,10 +183,11 @@ async function loadHistory(token) {
       setHistoryStatus("");
       return;
     }
-    records.forEach((record) => {
+    records.forEach((record, index) => {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "evidence";
+      row.style.setProperty("--i", String(Math.min(index, 8)));
       const when = String(record.recorded_at || "");
       const outcome = record.root_cause
         ? humanize(record.root_cause)
@@ -209,6 +220,19 @@ async function showHistoryRecord(id, token) {
   }
 }
 
+// Presentation only: mark a source field once a file is chosen.
+form.querySelectorAll('input[type="file"]').forEach((input) => {
+  input.addEventListener("change", () => {
+    const field = input.closest(".source");
+    if (!field) return;
+    const has = Boolean(input.files && input.files.length > 0);
+    field.classList.toggle("has-file", has);
+    let chip = field.querySelector(".source__file");
+    if (has && !chip) { chip = document.createElement("span"); chip.className = "source__file"; field.querySelector(".source__head").append(chip); }
+    if (chip) chip.textContent = has ? input.files[0].name : "";
+  });
+});
+
 if (historyRefresh) {
   historyRefresh.addEventListener("click", () => loadHistory());
 }
@@ -231,7 +255,14 @@ function render(payload) {
   text("#repository", decision.repository);
 
   const meter = document.querySelector("#confidence-meter");
-  if (meter) meter.style.width = `${confidence === null ? 0 : Math.max(0, Math.min(1, confidence)) * 100}%`;
+  if (meter) {
+    meter.style.width = "0%";
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        meter.style.width = `${confidence === null ? 0 : Math.max(0, Math.min(1, confidence)) * 100}%`;
+      });
+    });
+  }
 
   const evidence = document.querySelector("#evidence-list");
   evidence.replaceChildren();
@@ -242,9 +273,10 @@ function render(payload) {
     row.textContent = "No evidence matched the classification rules in this input.";
     evidence.append(row);
   } else {
-    items.forEach((item) => {
+    items.forEach((item, index) => {
       const row = document.createElement("div");
       row.className = "evidence";
+      row.style.animationDelay = `${index * 90}ms`;
 
       const marker = document.createElement("span");
       marker.className = "evidence__marker";
