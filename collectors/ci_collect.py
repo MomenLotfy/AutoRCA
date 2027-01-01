@@ -21,6 +21,123 @@ from redaction import redact_text
 ROOT = Path(__file__).resolve().parents[1]
 _RUN_URL = re.compile(r"github\.com/([^/]+/[^/]+)/actions/runs/(\d+)")
 _REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+# Strict web-facing validation (github-web wave). Owner/repo/run values
+# reach gh only as separate argv entries after these fullmatches, so
+# shell metacharacters, leading dashes (flag injection), whitespace and
+# path traversal can never reach the subprocess.
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
+_REPO_NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}")
+_RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
+_RUN_PATH = re.compile(
+    r"/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)"
+    r"/([A-Za-z0-9_.-]{1,100})/actions/runs/([1-9][0-9]{0,19})(?:/.*)?"
+)
+MAX_LOG_BYTES = 8 * 1024 * 1024
+
+
+def validate_repo(value) -> str:
+    """Return owner/name or raise ValueError. No coercion."""
+    if not isinstance(value, str):
+        raise ValueError("repo must look like owner/name")
+    value = value.strip()
+    owner, sep, name = value.partition("/")
+    if (not sep or "/" in name or not _OWNER.fullmatch(owner)
+            or not _REPO_NAME.fullmatch(name) or name in {".", ".."}
+            or name.startswith("-") or owner.startswith("-")):
+        raise ValueError("repo must look like owner/name")
+    return f"{owner}/{name}"
+
+
+def validate_run_id(value) -> str:
+    if isinstance(value, bool):
+        raise ValueError("run id must be a positive number")
+    if isinstance(value, int):
+        value = str(value)
+    if not isinstance(value, str) or not _RUN_ID.fullmatch(value.strip()):
+        raise ValueError("run id must be a positive number")
+    return value.strip()
+
+
+def parse_run_url(value) -> tuple[str, str]:
+    """Strict https://github.com/owner/repo/actions/runs/<id> only."""
+    from urllib.parse import urlparse
+    if not isinstance(value, str):
+        raise ValueError("give a GitHub Actions run URL")
+    parsed = urlparse(value.strip())
+    if parsed.scheme != "https" or parsed.netloc != "github.com":
+        raise ValueError("give a GitHub Actions run URL on github.com")
+    match = _RUN_PATH.fullmatch(parsed.path)
+    if not match:
+        raise ValueError("give a GitHub Actions run URL")
+    repo = validate_repo(f"{match.group(1)}/{match.group(2)}")
+    return repo, validate_run_id(match.group(3))
+
+
+def _gh_timed(timeout, *args):
+    return subprocess.run(["gh", *args], capture_output=True, text=True,
+                          errors="replace", timeout=timeout)
+
+
+def list_failed_runs(repo: str, limit: int = 20) -> list:
+    """Recent failed runs via the user's gh, read-only, whitelisted."""
+    repo = validate_repo(repo)
+    limit = max(1, min(int(limit), 30))
+    result = _gh_timed(
+        30, "run", "list", "--repo", repo, "--status", "failure",
+        "--limit", str(limit), "--json",
+        "databaseId,workflowName,conclusion,status,createdAt,headBranch,displayTitle",
+    )
+    if result.returncode != 0:
+        raise RuntimeError(redact_text(result.stderr.strip())
+                           or "gh run list failed (is gh installed and logged in?)")
+    rows = json.loads(result.stdout)
+    runs = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            run_id = validate_run_id(row.get("databaseId"))
+        except ValueError:
+            continue
+        runs.append({
+            "run_id": run_id,
+            "workflow": str(row.get("workflowName") or "")[:200],
+            "title": str(row.get("displayTitle") or "")[:300],
+            "branch": str(row.get("headBranch") or "")[:200],
+            "conclusion": str(row.get("conclusion") or "")[:50],
+            "created_at": str(row.get("createdAt") or "")[:50],
+        })
+    return runs
+
+
+def collect_log_text(repo: str, run_id) -> tuple[str, str]:
+    """(conclusion, redacted log text in memory). Success: empty log."""
+    repo = validate_repo(repo)
+    run_id = validate_run_id(run_id)
+    base = ["run", "view", run_id, "--repo", repo]
+    view = _gh_timed(30, *base, "--json", "status,conclusion,workflowName")
+    if view.returncode != 0:
+        raise RuntimeError(redact_text(view.stderr.strip())
+                           or "gh run view failed (is gh installed and logged in?)")
+    info = json.loads(view.stdout)
+    conclusion = str(info.get("conclusion") or info.get("status") or "")
+    if conclusion == "success":
+        return conclusion, ""
+    log = _gh_timed(90, *base, "--log-failed")
+    if log.returncode != 0 or not log.stdout.strip():
+        log = _gh_timed(90, *base, "--log")
+    if log.returncode != 0 or not log.stdout.strip():
+        raise RuntimeError(redact_text(log.stderr.strip())
+                           or "no logs returned for this run")
+    lines = []
+    for line in log.stdout.splitlines():
+        parts = line.split("\t", 2)
+        lines.append(parts[2] if len(parts) == 3 else line)
+    text = redact_text("\n".join(lines) + "\n")
+    encoded = text.encode("utf-8", "replace")
+    if len(encoded) > MAX_LOG_BYTES:
+        text = encoded[-MAX_LOG_BYTES:].decode("utf-8", "replace")
+    return conclusion, text
 
 
 def parse_target(value: str, repo: str | None) -> tuple[str, str | None]:

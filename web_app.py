@@ -40,7 +40,7 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from access import (
     AccessDenied,
@@ -1162,6 +1162,8 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self._handle_history(path)
         elif path == "/api/report":
             self._handle_report()
+        elif path == "/api/github/runs":
+            self._handle_github_runs()
         elif path == "/":
             self._serve_static("index.html")
         elif path in {"/app.js", "/styles.css"}:
@@ -1297,8 +1299,117 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             200,
         )
 
+    def _github_gate(self, bucket: str) -> bool:
+        """Host/Origin/auth/rate checks, same order as history/report."""
+        if not self._host_allowed():
+            self._send_json({"error": "Unexpected Host header."}, 421)
+            return False
+        if not self._origin_allowed():
+            self._send_json(
+                {"error": "Cross-origin requests are not allowed."}, 403)
+            return False
+        if not token_matches(self._provided_token(), self.settings):
+            self._send_json(
+                {"error": "This server requires an access token. Open the URL printed at startup, or paste the token from the token file."},
+                401,
+                extra_headers={"WWW-Authenticate": 'Bearer <redacted>"AutoRCA"'},
+            )
+            return False
+        allowed, retry_after = self.limiter.hit(
+            f"{bucket}:{self.client_address[0] if self.client_address else 'unknown'}",
+            self.settings.rate_limit, self.settings.rate_window_seconds)
+        if not allowed:
+            self._send_json(
+                {"error": "Too many requests from this client. Wait a moment and try again."},
+                429, extra_headers={"Retry-After": str(int(retry_after) + 1)})
+            return False
+        return True
+
+    def _handle_github_runs(self) -> None:
+        """Recent failed runs for owner/repo via the user's gh CLI.
+        Read-only; no token is read, stored, or accepted from the UI."""
+        if not self._github_gate("github-runs"):
+            return
+        from collectors.ci_collect import list_failed_runs, validate_repo
+        query = parse_qs(urlparse(self.path).query)
+        try:
+            repo = validate_repo((query.get("repo") or [""])[0])
+        except ValueError:
+            self._send_json({"error": "repo must look like owner/name."}, 400)
+            return
+        try:
+            runs = list_failed_runs(repo)
+        except FileNotFoundError:
+            self._send_json({"error": "gh is not installed on this server; install GitHub CLI and run gh auth login."}, 502)
+            return
+        except Exception as exc:  # noqa: BLE001 - never leak paths/stderr raw
+            LOG.warning("github runs failed type=%s", type(exc).__name__)
+            self._send_json({"error": "Could not list runs with gh. Check gh is logged in and the repository exists."}, 502)
+            return
+        self._send_json(redact_structure({"repo": repo, "runs": runs}), 200)
+
+    def _handle_github_diagnose(self, length: int) -> None:
+        """Diagnose one run: {url} or {repo, run_id}. Log stays in memory."""
+        from collectors.ci_collect import (
+            collect_log_text, parse_run_url, validate_repo, validate_run_id,
+        )
+        try:
+            self.connection.settimeout(READ_TIMEOUT_SECONDS)
+            raw = self.rfile.read(length) if length else b""
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:  # noqa: BLE001
+            self._send_json({"error": "Request body must be JSON."}, 400)
+            return
+        if not isinstance(payload, dict):
+            self._send_json({"error": "Request body must be a JSON object."}, 400)
+            return
+        try:
+            if payload.get("url"):
+                repo, run_id = parse_run_url(payload["url"])
+            else:
+                repo = validate_repo(payload.get("repo"))
+                run_id = validate_run_id(payload.get("run_id"))
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        environment = payload.get("environment") or "production"
+        if environment not in {"local", "staging", "production"}:
+            self._send_json({"error": "Environment must be local, staging, or production."}, 400)
+            return
+        try:
+            conclusion, log_text = collect_log_text(repo, run_id)
+        except FileNotFoundError:
+            self._send_json({"error": "gh is not installed on this server; install GitHub CLI and run gh auth login."}, 502)
+            return
+        except Exception as exc:  # noqa: BLE001
+            LOG.warning("github collect failed type=%s", type(exc).__name__)
+            self._send_json({"error": "Could not collect this run with gh. Check gh is logged in and the run exists."}, 502)
+            return
+        if conclusion == "success" or not log_text.strip():
+            self._send_json({
+                "github": {"repo": repo, "run_id": run_id,
+                           "conclusion": conclusion},
+                "message": "This run succeeded; there is no failure to diagnose.",
+            }, 200)
+            return
+        try:
+            result = analyze_incident(
+                {"repo": "", "environment": environment,
+                 "full_name": repo, "no_diff": True},
+                self.settings, uploads={"ci_log": log_text})
+        except AnalysisRequestError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        except Exception as exc:  # noqa: BLE001
+            LOG.warning("github diagnose failed type=%s", type(exc).__name__)
+            self._send_json({"error": "Diagnosis could not run."}, 500)
+            return
+        result["github"] = {"repo": repo, "run_id": run_id,
+                            "conclusion": conclusion}
+        self._send_json(redact_structure(result), 200)
+
     def do_POST(self) -> None:
-        if urlparse(self.path).path != "/api/analyze":
+        if urlparse(self.path).path not in {"/api/analyze", "/api/github/diagnose"}:
             self._send_json({"error": "Not found"}, 404)
             return
 
@@ -1372,6 +1483,20 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         )
         if length > request_cap:
             self._send_json({"error": "Request is too large."}, 413)
+            return
+        if urlparse(self.path).path == "/api/github/diagnose":
+            if content_kind != "json":
+                self._send_json({"error": "Content-Type must be application/json."}, 415)
+                return
+            if not self.concurrency.acquire(blocking=False):
+                self._send_json({"error": "The server is already running the maximum number of analyses. Try again shortly."}, 503, extra_headers={"Retry-After": "5"})
+                return
+            self._enter_active()
+            try:
+                self._handle_github_diagnose(length)
+            finally:
+                self._leave_active()
+                self.concurrency.release()
             return
 
         # الطلبات الجديدة بترفض 503 من listener لسه مفتوح، مع Retry-After

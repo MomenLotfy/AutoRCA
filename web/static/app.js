@@ -308,6 +308,70 @@ if (storedToken() || fragmentToken) {
   loadHistory();
 }
 
+const githubStatus = document.querySelector("#github-status");
+const githubRuns = document.querySelector("#github-runs");
+function setGithubStatus(message) {
+  if (!githubStatus) return;
+  githubStatus.hidden = !message;
+  githubStatus.textContent = message || "";
+}
+async function githubFetch(path, options) {
+  const headers = { "Content-Type": "application/json" };
+  const token = currentToken();
+  if (token) headers["X-AutoRCA-Token"] = token;
+  const response = await fetch(path, { ...options, headers });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `The server answered ${response.status}.`);
+  return payload;
+}
+async function diagnoseGithub(repo, runId) {
+  setGithubStatus("Collecting the failed run log with gh and diagnosing…");
+  try {
+    const payload = await githubFetch("/api/github/diagnose", {
+      method: "POST",
+      body: JSON.stringify(repo ? { repo, run_id: runId } : { url: runId }),
+    });
+    if (payload.message) { setGithubStatus(payload.message); return; }
+    setGithubStatus("");
+    render(payload);
+  } catch (error) {
+    setGithubStatus(error.message || "Diagnosis could not run.");
+  }
+}
+const githubListButton = document.querySelector("#github-list");
+if (githubListButton) githubListButton.addEventListener("click", async () => {
+  const repo = String(form.github_repo.value || "").trim();
+  if (!repo) { setGithubStatus("Enter owner/repository first."); return; }
+  setGithubStatus("Listing recent failed runs…");
+  try {
+    const payload = await githubFetch(`/api/github/runs?repo=${encodeURIComponent(repo)}`, { method: "GET" });
+    githubRuns.replaceChildren();
+    const runs = Array.isArray(payload.runs) ? payload.runs : [];
+    if (!runs.length) setGithubStatus("No recent failed runs for this repository.");
+    runs.forEach((run, index) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "evidence";
+      row.style.setProperty("--i", String(Math.min(index, 8)));
+      row.textContent = `${String(run.created_at || "").slice(0, 16)} · ${run.workflow || "workflow"} · ${run.title || ""} · #${run.run_id}`;
+      row.addEventListener("click", () => diagnoseGithub(payload.repo, run.run_id));
+      githubRuns.append(row);
+    });
+    if (runs.length) setGithubStatus("Pick a failed run to diagnose it.");
+  } catch (error) {
+    setGithubStatus(error.message || "Runs could not be listed.");
+  }
+});
+const githubDiagnoseButton = document.querySelector("#github-diagnose");
+if (githubDiagnoseButton) githubDiagnoseButton.addEventListener("click", () => {
+  const repo = String(form.github_repo.value || "").trim();
+  const run = String(form.github_run.value || "").trim();
+  if (!run) { setGithubStatus("Paste a run URL or run id first."); return; }
+  if (run.startsWith("http")) diagnoseGithub("", run);
+  else if (repo) diagnoseGithub(repo, run);
+  else setGithubStatus("Enter owner/repository with the run id, or paste the full run URL.");
+});
+
 function render(payload) {
   const decision = payload.deterministic || {};
   const explanation = payload.final_rca || null;

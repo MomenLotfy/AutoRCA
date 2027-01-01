@@ -9,6 +9,17 @@
 <main class="layout">
 <form id="analysis-form" class="card form" novalidate>
 <div class="form__head"><h2>New analysis</h2><span class="form__route">POST /api/analyze</span></div>
+<p class="eyebrow sources-label">GITHUB ACTIONS — FASTEST WAY</p>
+<p class="field__hint">Uses this machine's <code>gh</code> login, read-only. No GitHub token is entered, read, or stored here.</p>
+<label class="field"><span class="field__label">GitHub repository</span>
+<input name="github_repo" placeholder="owner/repository" autocomplete="off" spellcheck="false"></label>
+<label class="field"><span class="field__label">Run URL or run id</span>
+<input name="github_run" placeholder="github.com/owner/repository/actions/runs/123456" autocomplete="off" spellcheck="false"></label>
+<div class="field-row"><button type="button" id="github-list">List recent failed runs</button>
+<button type="button" id="github-diagnose">Diagnose this run</button></div>
+<p id="github-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="github-runs" class="evidence-list"></div>
+<p class="eyebrow sources-label">LOCAL REPOSITORY / EVIDENCE FILES</p>
 <label class="field"><span class="field__label">Repository path <em>(optional if evidence files given)</em></span>
 <input name="repo" placeholder="~/Desktop/AutoRCA" autocomplete="off" spellcheck="false">
 <span class="field__hint">Must be under an allowed root. Evidence-only runs work without it.</span></label>
