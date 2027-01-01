@@ -32,6 +32,9 @@ inputs:
   fail-on-abstain:
     description: Fail the step when AutoRCA abstains
     default: "false"
+  comment-on-pr:
+    description: Post or update one diagnosis comment on the pull request (needs pull-requests write and GH_TOKEN)
+    default: "false"
 
 outputs:
   status:
@@ -64,5 +67,6 @@ runs:
         AUTORCA_ENVIRONMENT: ${{ inputs.environment }}
         AUTORCA_DIFF: ${{ inputs.diff }}
         AUTORCA_FAIL_ON_ABSTAIN: ${{ inputs.fail-on-abstain }}
+        AUTORCA_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
         AUTORCA_REPORT: ${{ runner.temp }}/autorca-report.json
       run: '"$RUNNER_TEMP/autorca-venv/bin/python" "$GITHUB_ACTION_PATH/integrations/run_ci.py"'

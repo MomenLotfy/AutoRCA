@@ -1,0 +1,32 @@
+# Example: diagnose a failed PR job and comment on the PR.
+# Least privilege: pull-requests: write is granted to this job only,
+# and only because comment-on-pr is enabled.
+name: PR diagnosis
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Run tests
+        id: tests
+        run: python -m pytest -q 2>&1 | tee test-output.txt
+        continue-on-error: true
+      - name: AutoRCA diagnosis comment
+        if: steps.tests.outcome == 'failure'
+        uses: MomenLotfy/AutoRCA@v0.3.0
+        with:
+          ci-log: test-output.txt
+          comment-on-pr: "true"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Fail if tests failed
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
