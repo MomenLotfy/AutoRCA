@@ -3,6 +3,12 @@
 Read-only only. Every source reports collected/unavailable with an honest
 reason; nothing is invented. All subprocesses use argv lists, strict
 validation, and timeouts. Logs are capped and stay in memory.
+
+Project relevance: when a project hint is known (repository name), Docker
+containers and Kubernetes pods are only collected when they look related
+to that project (name, image, namespace, or labels). Unrelated workloads
+are reported honestly as unavailable instead of being diagnosed as if
+they belonged to the project.
 """
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ from redaction import redact_text
 
 MAX_LOG_CHARS = 2 * 1024 * 1024
 TIMEOUT = 20
+MAX_GITHUB_RUNS = 5
 _CONTAINER_ID = re.compile(r"[a-f0-9]{12,64}")
 _NAME = re.compile(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
 _GITHUB_REMOTE = re.compile(
@@ -44,6 +51,26 @@ def _status(source, state, detail):
     return {"source": source, "state": state, "detail": detail}
 
 
+def _norm(text):
+    return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
+
+
+def project_hint(github_repo=None, local_repo=None):
+    """Repository name used to judge workload relevance, or None."""
+    if github_repo and "/" in github_repo:
+        return _norm(github_repo.rsplit("/", 1)[-1]) or None
+    if local_repo:
+        return _norm(Path(local_repo).name) or None
+    return None
+
+
+def _related(project, *texts):
+    if not project:
+        return True
+    haystack = "-".join(_norm(t) for t in texts if t)
+    return project in haystack
+
+
 def github_repo_from_remote(repo_path):
     try:
         done = _run(["git", "-C", str(repo_path), "remote", "get-url", "origin"], 10)
@@ -55,10 +82,16 @@ def github_repo_from_remote(repo_path):
     return match.group(1) if match else None
 
 
-def collect_github(repo, sources, statuses):
+def collect_github(repo, sources, statuses, candidates=None):
+    """Collect the latest failed run; optionally list older candidates.
+
+    When `candidates` is a list, every tried run (up to MAX_GITHUB_RUNS)
+    is appended as {"run_id", "conclusion", "log"} so the caller can try
+    older runs until one is diagnosable.
+    """
     from collectors.ci_collect import collect_log_text, list_failed_runs
     try:
-        runs = list_failed_runs(repo, limit=5)
+        runs = list_failed_runs(repo, limit=MAX_GITHUB_RUNS)
     except FileNotFoundError:
         statuses.append(_status("github", "unavailable", "gh is not installed on this server"))
         return
@@ -68,24 +101,36 @@ def collect_github(repo, sources, statuses):
     if not runs:
         statuses.append(_status("github", "unavailable", "no recent failed runs"))
         return
-    run_id = runs[0].get("run_id")
-    try:
-        conclusion, log_text = collect_log_text(repo, run_id)
-    except Exception:
-        statuses.append(_status("github", "unavailable", "gh could not collect the latest failed run log"))
+    collected = []
+    for run in runs[:MAX_GITHUB_RUNS]:
+        run_id = run.get("run_id")
+        try:
+            conclusion, log_text = collect_log_text(repo, run_id)
+        except Exception:
+            continue
+        if not log_text.strip():
+            continue
+        collected.append({"run_id": run_id, "conclusion": conclusion,
+                          "log": _cap(log_text)})
+        if candidates is None:
+            break
+    if not collected:
+        statuses.append(_status("github", "unavailable", "failed runs produced no collectable log"))
         return
-    if not log_text.strip():
-        statuses.append(_status("github", "unavailable", "latest failed run produced no log"))
-        return
-    sources["ci_log"] = _cap(log_text)
-    statuses.append(_status("github", "collected",
-                            f"latest failed run {run_id} ({conclusion})"))
+    if candidates is not None:
+        candidates.extend(collected)
+    first = collected[0]
+    sources["ci_log"] = first["log"]
+    statuses.append(_status(
+        "github", "collected",
+        f"latest failed run {first['run_id']} ({first['conclusion']}); "
+        f"{len(collected)} recent failed run(s) available to try"))
 
 
-def collect_docker(sources, statuses):
+def collect_docker(sources, statuses, project=None):
     try:
         done = _run(["docker", "ps", "-a", "--format",
-                     "{{.ID}} {{.Names}} {{.State}}"])
+                     "{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Image}}\t{{.Labels}}"])
     except FileNotFoundError:
         statuses.append(_status("docker", "unavailable", "docker is not installed on this server"))
         return
@@ -97,34 +142,48 @@ def collect_docker(sources, statuses):
         return
     containers = []
     for line in done.stdout.splitlines():
-        parts = line.split()
+        parts = line.split("\t")
         if len(parts) >= 3 and _CONTAINER_ID.fullmatch(parts[0]):
-            containers.append((parts[0], parts[1], parts[2]))
+            containers.append({
+                "id": parts[0], "name": parts[1], "state": parts[2],
+                "image": parts[3] if len(parts) > 3 else "",
+                "labels": parts[4] if len(parts) > 4 else "",
+            })
     if not containers:
         statuses.append(_status("docker", "unavailable", "no containers on this machine"))
         return
+    related = [c for c in containers
+               if _related(project, c["name"], c["image"], c["labels"])]
+    if project and not related:
+        statuses.append(_status(
+            "docker", "unavailable",
+            f"no container related to project '{project}' "
+            f"({len(containers)} unrelated container(s) ignored)"))
+        return
+    pool = related or containers
     # Prefer a stopped/exited container: that is where failures live.
-    chosen = next((c for c in containers if c[2] != "running"), containers[0])
+    chosen = next((c for c in pool if c["state"] != "running"), pool[0])
     try:
-        logs = _run(["docker", "logs", "--tail", "500", chosen[0]])
+        logs = _run(["docker", "logs", "--tail", "500", chosen["id"]])
     except subprocess.TimeoutExpired:
         statuses.append(_status("docker", "unavailable", "docker logs timed out"))
         return
     text = (logs.stdout or "") + (logs.stderr or "")
     if not text.strip():
         statuses.append(_status("docker", "unavailable",
-                                f"container {chosen[1]} produced no logs"))
+                                f"container {chosen['name']} produced no logs"))
         return
     if "docker_log" in sources:
         statuses.append(_status("docker", "unavailable",
                                 "docker log already supplied by another source"))
         return
     sources["docker_log"] = _cap(text)
+    relation = f" related to '{project}'" if project else ""
     statuses.append(_status("docker", "collected",
-                            f"logs of container {chosen[1]} ({chosen[2]})"))
+                            f"logs of container {chosen['name']} ({chosen['state']}){relation}"))
 
 
-def collect_kubernetes(sources, statuses):
+def collect_kubernetes(sources, statuses, project=None):
     try:
         done = _run(["kubectl", "get", "pods", "-A", "-o", "json"])
     except FileNotFoundError:
@@ -145,10 +204,30 @@ def collect_kubernetes(sources, statuses):
     if not items:
         statuses.append(_status("kubernetes", "unavailable", "no pods in the current context"))
         return
+
     def failing(pod):
         phase = (pod.get("status") or {}).get("phase")
         return phase in {"Failed", "Pending", "Unknown"}
-    pod = next((p for p in items if failing(p)), items[0])
+
+    def pod_related(pod):
+        meta = pod.get("metadata") or {}
+        labels = meta.get("labels") or {}
+        label_text = " ".join(f"{k}={v}" for k, v in labels.items())
+        images = " ".join(
+            str(c.get("image", ""))
+            for c in ((pod.get("spec") or {}).get("containers") or []))
+        return _related(project, meta.get("name", ""), meta.get("namespace", ""),
+                        label_text, images)
+
+    related = [p for p in items if pod_related(p)]
+    if project and not related:
+        statuses.append(_status(
+            "kubernetes", "unavailable",
+            f"no pod related to project '{project}' "
+            f"({len(items)} unrelated pod(s) ignored)"))
+        return
+    pool = related or items
+    pod = next((p for p in pool if failing(p)), pool[0])
     meta = pod.get("metadata") or {}
     name, namespace = meta.get("name", ""), meta.get("namespace", "default")
     if not (_NAME.fullmatch(name) and _NAME.fullmatch(namespace)):
@@ -160,7 +239,8 @@ def collect_kubernetes(sources, statuses):
         sources["k8s_events"] = json.dumps(events_of(name, namespace, None))
     except Exception:
         pass
-    detail = f"pod {namespace}/{name}"
+    relation = f" related to '{project}'" if project else ""
+    detail = f"pod {namespace}/{name}{relation}"
     try:
         logs = _run(["kubectl", "logs", name, f"--namespace={namespace}",
                      "--previous", "--tail=500"])
@@ -202,19 +282,20 @@ def discover_local(repo_path, sources, statuses):
                                 "no known evidence files in the repository"))
 
 
-def collect_auto(github_repo=None, local_repo=None):
+def collect_auto(github_repo=None, local_repo=None, github_candidates=None):
     """Collect every available source. Returns (sources, statuses)."""
     sources, statuses = {}, []
     repo = github_repo
     if local_repo and not repo:
         repo = github_repo_from_remote(local_repo)
+    project = project_hint(github_repo=repo, local_repo=local_repo)
     if repo:
-        collect_github(repo, sources, statuses)
+        collect_github(repo, sources, statuses, candidates=github_candidates)
     else:
         statuses.append(_status("github", "unavailable",
                                 "no GitHub repository given or found in git remote"))
-    collect_docker(sources, statuses)
-    collect_kubernetes(sources, statuses)
+    collect_docker(sources, statuses, project=project)
+    collect_kubernetes(sources, statuses, project=project)
     if local_repo:
         discover_local(local_repo, sources, statuses)
     else:

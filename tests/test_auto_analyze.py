@@ -29,7 +29,7 @@ def test_docker_prefers_exited_container(monkeypatch):
     def fake(argv, timeout=20):
         calls.append(argv)
         if argv[1] == "ps":
-            return _done("aaaaaaaaaaaa web running\nbbbbbbbbbbbb api exited\n")
+            return _done("aaaaaaaaaaaa\tweb\trunning\timg\t\nbbbbbbbbbbbb\tapi\texited\timg\t\n")
         return _done("", "Error: DATABASE_URL is not set\n")
     monkeypatch.setattr(auto_collect, "_run", fake)
     sources, statuses = {}, []
