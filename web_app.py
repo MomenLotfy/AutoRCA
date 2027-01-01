@@ -1428,8 +1428,67 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
                             "conclusion": conclusion}
         self._send_json(redact_structure(result), 200)
 
+
+    def _handle_auto_analyze(self, length: int) -> None:
+        """Auto mode: collect every available source, then diagnose once."""
+        from collectors.auto_collect import collect_auto
+        from collectors.ci_collect import validate_repo
+        try:
+            self.connection.settimeout(READ_TIMEOUT_SECONDS)
+            raw = self.rfile.read(length) if length else b""
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            self._send_json({"error": "Request body must be JSON."}, 400)
+            return
+        if not isinstance(payload, dict):
+            self._send_json({"error": "Request body must be a JSON object."}, 400)
+            return
+        target = payload.get("target")
+        if not isinstance(target, str) or not target.strip() or len(target) > 512:
+            self._send_json({"error": "Enter a local repository path or owner/repository."}, 400)
+            return
+        target = target.strip()
+        environment = payload.get("environment") or "local"
+        if environment not in {"local", "staging", "production"}:
+            self._send_json({"error": "Environment must be local, staging, or production."}, 400)
+            return
+        github_repo, local_repo = None, None
+        if target.startswith(("~", "/", ".")):
+            expanded = expand_user_path(target)
+            try:
+                _request_policy(self.settings).open_dir(expanded)
+                local_repo = expanded
+            except Exception:
+                self._send_json({"error": "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."}, 400)
+                return
+        else:
+            try:
+                github_repo = validate_repo(target)
+            except ValueError:
+                self._send_json({"error": "Target must be a local path or owner/repository."}, 400)
+                return
+        sources, statuses = collect_auto(github_repo=github_repo, local_repo=local_repo)
+        if not sources:
+            self._send_json({"auto_sources": statuses,
+                             "message": "No evidence could be collected automatically. See each source status, or use the manual fields below."}, 200)
+            return
+        try:
+            result = analyze_incident(
+                {"repo": local_repo or "", "environment": environment,
+                 "full_name": github_repo or "", "no_diff": not local_repo},
+                self.settings, uploads=sources)
+        except AnalysisRequestError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        except Exception as exc:
+            LOG.warning("auto analyze failed type=%s", type(exc).__name__)
+            self._send_json({"error": "Diagnosis could not run."}, 500)
+            return
+        result["auto_sources"] = statuses
+        self._send_json(redact_structure(result), 200)
+
     def do_POST(self) -> None:
-        if urlparse(self.path).path not in {"/api/analyze", "/api/github/diagnose"}:
+        if urlparse(self.path).path not in {"/api/analyze", "/api/github/diagnose", "/api/auto-analyze"}:
             self._send_json({"error": "Not found"}, 404)
             return
 
@@ -1504,7 +1563,7 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         if length > request_cap:
             self._send_json({"error": "Request is too large."}, 413)
             return
-        if urlparse(self.path).path == "/api/github/diagnose":
+        if urlparse(self.path).path in {"/api/github/diagnose", "/api/auto-analyze"}:
             if content_kind != "json":
                 self._send_json({"error": "Content-Type must be application/json."}, 415)
                 return
@@ -1513,7 +1572,10 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
                 return
             self._enter_active()
             try:
-                self._handle_github_diagnose(length)
+                if urlparse(self.path).path == "/api/auto-analyze":
+                    self._handle_auto_analyze(length)
+                else:
+                    self._handle_github_diagnose(length)
             finally:
                 self._leave_active()
                 self.concurrency.release()

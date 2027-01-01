@@ -372,6 +372,38 @@ if (githubDiagnoseButton) githubDiagnoseButton.addEventListener("click", () => {
   else setGithubStatus("Enter owner/repository with the run id, or paste the full run URL.");
 });
 
+const autoButton = document.querySelector("#auto-analyze");
+const autoStatus = document.querySelector("#auto-status");
+const autoSources = document.querySelector("#auto-sources");
+function setAutoStatus(message) {
+  if (!autoStatus) return;
+  autoStatus.hidden = !message;
+  autoStatus.textContent = message || "";
+}
+if (autoButton) autoButton.addEventListener("click", async () => {
+  const target = String(form.auto_target.value || "").trim();
+  if (!target) { setAutoStatus("Enter a local path or owner/repository first."); return; }
+  setAutoStatus("Collecting GitHub, Docker, Kubernetes and local evidence…");
+  try {
+    const payload = await githubFetch("/api/auto-analyze", {
+      method: "POST",
+      body: JSON.stringify({ target, environment: form.environment.value }),
+    });
+    autoSources.replaceChildren();
+    (Array.isArray(payload.auto_sources) ? payload.auto_sources : []).forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "evidence";
+      row.textContent = `${entry.source}: ${entry.state} — ${entry.detail}`;
+      autoSources.append(row);
+    });
+    if (payload.message) { setAutoStatus(payload.message); return; }
+    setAutoStatus("");
+    render(payload);
+  } catch (error) {
+    setAutoStatus(error.message || "Auto analysis could not run.");
+  }
+});
+
 function render(payload) {
   const decision = payload.deterministic || {};
   const explanation = payload.final_rca || null;

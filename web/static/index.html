@@ -9,6 +9,14 @@
 <main class="layout">
 <form id="analysis-form" class="card form" novalidate>
 <div class="form__head"><h2>New analysis</h2><span class="form__route">POST /api/analyze</span></div>
+<p class="eyebrow sources-label">AUTO ANALYZE — ONE CLICK</p>
+<p class="field__hint">Enter a local repository path or owner/repository. AutoRCA collects GitHub, Docker, Kubernetes and local evidence automatically and reports each source honestly.</p>
+<label class="field"><span class="field__label">Repository</span>
+<input name="auto_target" placeholder="~/Desktop/AutoRCA or owner/repository" autocomplete="off" spellcheck="false"></label>
+<div class="field-row"><button type="button" id="auto-analyze">Auto Analyze</button></div>
+<p id="auto-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="auto-sources" class="evidence-list"></div>
+<p class="eyebrow sources-label">ADVANCED / MANUAL</p>
 <p class="eyebrow sources-label">GITHUB ACTIONS — FASTEST WAY</p>
 <p class="field__hint">Uses this machine's <code>gh</code> login, read-only. No GitHub token is entered, read, or stored here.</p>
 <label class="field"><span class="field__label">GitHub repository</span>
