@@ -28,6 +28,7 @@ import json
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 from access import AccessDenied, AccessPolicy, ResourceTooLarge
@@ -140,6 +141,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
+    report = subparsers.add_parser(
+        "report", help="Aggregate opt-in diagnosis metrics.")
+    report.add_argument("--days", type=int, default=None,
+                        help="Only include the last N days.")
+    report.add_argument("--baseline-minutes", type=float, default=None,
+                        help="Owner baseline minutes per diagnosis; "
+                             "enables the labeled time-saved estimate.")
+    report.add_argument("--format", choices=["text", "json", "markdown"],
+                        default="text", help="Report format.")
     analyze.add_argument(
         "--llm",
         action="store_true",
@@ -337,9 +347,12 @@ def run_analyze(args: argparse.Namespace) -> int:
                 taxonomy_path=DEFAULT_TAXONOMY,
             )
             analysis_id = f"AR{_timestamp_id()}"
+            started = time.perf_counter()
             result = pipeline.run(
                 PipelineInput(analysis_id=analysis_id, sources=sources), deadline=deadline
             )
+            _record_metrics(args, result, sources,
+                            (time.perf_counter() - started) * 1000)
 
             if args.llm:
                 if not result.decision.diagnosed:
@@ -420,6 +433,49 @@ def run_analyze(args: argparse.Namespace) -> int:
         finally:
             os.close(repo_dir.fd)
 
+def _record_metrics(args, result, sources, duration_ms) -> None:
+    """Opt-in metrics; a metrics failure never masks the diagnosis."""
+    from reporting.metrics import MetricsError, outcome_for_status, record_analysis
+    try:
+        record_analysis(
+            outcome=outcome_for_status(result.decision.status),
+            duration_ms=duration_ms,
+            failure_type_id=(result.selected.failure_type_id
+                             if result.selected else None),
+            source_kinds=list(sources),
+            environment=args.environment,
+        )
+    except MetricsError as e:
+        _print_error(f"[warning] metrics not recorded: {e}")
+
+
+def run_report(args: argparse.Namespace) -> int:
+    from reporting.metrics import (
+        MetricsError, MetricsStore, aggregate, baseline_minutes_from_env,
+        metrics_dir_from_env, render_report,
+    )
+    try:
+        directory = metrics_dir_from_env()
+        if directory is None:
+            _print_error("[error] metrics are off: set AUTORCA_METRICS_DIR "
+                         "to an absolute directory to record analyses.")
+            return 1
+        if args.days is not None and args.days <= 0:
+            _print_error("[error] --days must be positive.")
+            return 64
+        baseline = args.baseline_minutes
+        if baseline is None:
+            baseline = baseline_minutes_from_env()
+        records = MetricsStore(directory).list_records()
+        report = aggregate(records, days=args.days,
+                           baseline_minutes=baseline)
+    except MetricsError as e:
+        _print_error(f"[error] {e}")
+        return 1
+    print(render_report(report, args.format))
+    return 0
+
+
 def _timestamp_id() -> str:
     import datetime as dt
     now = dt.datetime.now(dt.timezone.utc)
@@ -439,6 +495,9 @@ def main(argv=None) -> int:
         _print_error(f"[error] {exc}")
         # 3 = unsupported platform, منفصل عن 2 = امتناع وعن 1 = فشل تحليل.
         return 3
+
+    if args.command == "report":
+        return run_report(args)
 
     if args.command == "analyze":
         try:

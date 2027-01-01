@@ -50,6 +50,7 @@ ALLOWED_FILES = {
     "collectors/git_collector.py": "subprocess لتشغيل git (5D)",
     "web_app.py": "os.open على ملف التوكن فقط (5B)",
     "web/history.py": "opt-in redacted investigation history store only (Wave 4c): append/read/prune its own JSONL under AUTORCA_HISTORY_DIR, 0600",
+    "reporting/metrics.py": "opt-in local diagnosis metrics only: append/read its own whitelisted JSONL under AUTORCA_METRICS_DIR, 0600; no raw evidence, paths or secrets",
     "pipeline.py": "قراءة ملفات الإعداد الثابتة — ممنوع يتغير (§5.2)",
     "real_scenarios.py": "سجل السيناريوهات: subprocess لتشغيل تطبيقات الاختبار",
     "lab/perf_measure.py": "owner-run performance measurement only (Wave 5b): reads corpus/repo, writes temp files only, no network/LLM",
