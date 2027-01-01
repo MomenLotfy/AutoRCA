@@ -634,7 +634,10 @@ function render(payload) {
       const active = item === tab;
       item.setAttribute("aria-selected", active ? "true" : "false");
       item.tabIndex = active ? 0 : -1;
-      if (panels[index]) panels[index].hidden = !active;
+      if (panels[index]) {
+        panels[index].hidden = !active;
+        panels[index].classList.toggle("active", active);
+      }
     });
     if (focus) tab.focus();
   }
