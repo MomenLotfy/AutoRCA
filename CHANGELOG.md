@@ -8,6 +8,8 @@ report schema and corpus schema are versioned separately.
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 
 - Auto Analyze in the web UI: one local path or `owner/repository`, read-only collection from GitHub, Docker, Kubernetes, and local evidence files, per-source collected/unavailable reporting, project-related workload selection, older failed GitHub runs tried on abstention, and a clear abstention display. GitHub web integration lists recent failed runs or diagnoses a pasted run URL/id via the machine's `gh`; no GitHub token is entered, read, or stored, and the local repository option remains.
@@ -36,6 +38,14 @@ report schema and corpus schema are versioned separately.
   with `-o name`). Unverifiable checks abstain instead of
   silently matching; `--fail-on-drift` gates CI on medium/high
   drift. Diagnosis rules, corpus, and baseline are untouched.
+
+### Fixed
+
+- Audit fixes: `drift/` is now copied into the Docker image,
+  Auto Analyze and the web endpoints are documented, an
+  `open_dir` file-descriptor leak in auto-analyze is closed,
+  GitHub/auto collection runs under an overall time budget, CI
+  reports coverage, and unused files/imports were removed.
 
 ## [0.3.0] - 2026-12-31
 

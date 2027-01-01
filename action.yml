@@ -1,6 +1,10 @@
 name: AutoRCA
 description: Deterministic root cause analysis of an incident
 
+branding:
+  icon: search
+  color: blue
+
 inputs:
   traceback:
     description: Traceback or log file
