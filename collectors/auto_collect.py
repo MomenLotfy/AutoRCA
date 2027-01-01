@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from redaction import redact_text
@@ -82,7 +83,7 @@ def github_repo_from_remote(repo_path):
     return match.group(1) if match else None
 
 
-def collect_github(repo, sources, statuses, candidates=None):
+def collect_github(repo, sources, statuses, candidates=None, budget_seconds=120):
     """Collect the latest failed run; optionally list older candidates.
 
     When `candidates` is a list, every tried run (up to MAX_GITHUB_RUNS)
@@ -91,7 +92,7 @@ def collect_github(repo, sources, statuses, candidates=None):
     """
     from collectors.ci_collect import collect_log_text, list_failed_runs
     try:
-        runs = list_failed_runs(repo, limit=MAX_GITHUB_RUNS)
+        runs = list_failed_runs(repo, limit=MAX_GITHUB_RUNS, timeout=min(30, budget_seconds))
     except FileNotFoundError:
         statuses.append(_status("github", "unavailable", "gh is not installed on this server"))
         return
@@ -105,7 +106,8 @@ def collect_github(repo, sources, statuses, candidates=None):
     for run in runs[:MAX_GITHUB_RUNS]:
         run_id = run.get("run_id")
         try:
-            conclusion, log_text = collect_log_text(repo, run_id)
+            conclusion, log_text = collect_log_text(
+                repo, run_id, timeout=budget_seconds)
         except Exception:
             continue
         if not log_text.strip():
@@ -127,10 +129,10 @@ def collect_github(repo, sources, statuses, candidates=None):
         f"{len(collected)} recent failed run(s) available to try"))
 
 
-def collect_docker(sources, statuses, project=None):
+def collect_docker(sources, statuses, project=None, timeout=TIMEOUT):
     try:
         done = _run(["docker", "ps", "-a", "--format",
-                     "{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Image}}\t{{.Labels}}"])
+                     "{{.ID}}\t{{.Names}}\t{{.State}}\t{{.Image}}\t{{.Labels}}"], timeout=timeout)
     except FileNotFoundError:
         statuses.append(_status("docker", "unavailable", "docker is not installed on this server"))
         return
@@ -164,7 +166,7 @@ def collect_docker(sources, statuses, project=None):
     # Prefer a stopped/exited container: that is where failures live.
     chosen = next((c for c in pool if c["state"] != "running"), pool[0])
     try:
-        logs = _run(["docker", "logs", "--tail", "500", chosen["id"]])
+        logs = _run(["docker", "logs", "--tail", "500", chosen["id"]], timeout=timeout)
     except subprocess.TimeoutExpired:
         statuses.append(_status("docker", "unavailable", "docker logs timed out"))
         return
@@ -183,9 +185,9 @@ def collect_docker(sources, statuses, project=None):
                             f"logs of container {chosen['name']} ({chosen['state']}){relation}"))
 
 
-def collect_kubernetes(sources, statuses, project=None):
+def collect_kubernetes(sources, statuses, project=None, timeout=TIMEOUT):
     try:
-        done = _run(["kubectl", "get", "pods", "-A", "-o", "json"])
+        done = _run(["kubectl", "get", "pods", "-A", "-o", "json"], timeout=timeout)
     except FileNotFoundError:
         statuses.append(_status("kubernetes", "unavailable", "kubectl is not installed on this server"))
         return
@@ -243,10 +245,10 @@ def collect_kubernetes(sources, statuses, project=None):
     detail = f"pod {namespace}/{name}{relation}"
     try:
         logs = _run(["kubectl", "logs", name, f"--namespace={namespace}",
-                     "--previous", "--tail=500"])
+                     "--previous", "--tail=500"], timeout=timeout)
         if logs.returncode != 0 or not logs.stdout.strip():
             logs = _run(["kubectl", "logs", name, f"--namespace={namespace}",
-                         "--tail=500"])
+                         "--tail=500"], timeout=timeout)
         if logs.returncode == 0 and logs.stdout.strip() and "docker_log" not in sources:
             sources["docker_log"] = _cap(logs.stdout)
             detail += " with logs"
@@ -282,22 +284,39 @@ def discover_local(repo_path, sources, statuses):
                                 "no known evidence files in the repository"))
 
 
-def collect_auto(github_repo=None, local_repo=None, github_candidates=None):
-    """Collect every available source. Returns (sources, statuses)."""
+def collect_auto(github_repo=None, local_repo=None, github_candidates=None, budget_seconds=120):
+    """Collect every available source within an overall budget.
+
+    Returns (sources, statuses); sources not reached before the
+    budget runs out report unavailable with that reason.
+    """
     sources, statuses = {}, []
+    deadline = time.monotonic() + budget_seconds
+    def left():
+        return deadline - time.monotonic()
     repo = github_repo
     if local_repo and not repo:
         repo = github_repo_from_remote(local_repo)
     project = project_hint(github_repo=repo, local_repo=local_repo)
-    if repo:
-        collect_github(repo, sources, statuses, candidates=github_candidates)
+    if repo and left() > 0:
+        collect_github(repo, sources, statuses, candidates=github_candidates, budget_seconds=left())
+    elif repo:
+        statuses.append(_status("github", "unavailable", "auto collect budget exhausted"))
     else:
         statuses.append(_status("github", "unavailable",
                                 "no GitHub repository given or found in git remote"))
-    collect_docker(sources, statuses, project=project)
-    collect_kubernetes(sources, statuses, project=project)
-    if local_repo:
+    if left() > 0:
+        collect_docker(sources, statuses, project=project, timeout=min(TIMEOUT, left()))
+    else:
+        statuses.append(_status("docker", "unavailable", "auto collect budget exhausted"))
+    if left() > 0:
+        collect_kubernetes(sources, statuses, project=project, timeout=min(TIMEOUT, left()))
+    else:
+        statuses.append(_status("kubernetes", "unavailable", "auto collect budget exhausted"))
+    if local_repo and left() > 0:
         discover_local(local_repo, sources, statuses)
+    elif local_repo:
+        statuses.append(_status("local_files", "unavailable", "auto collect budget exhausted"))
     else:
         statuses.append(_status("local_files", "unavailable",
                                 "no local repository path given"))

@@ -83,9 +83,9 @@ def test_kubernetes_collects_related_by_label(monkeypatch):
 def test_github_collects_up_to_five_candidates(monkeypatch):
     runs = [{"run_id": 100 + i} for i in range(7)]
     monkeypatch.setattr("collectors.ci_collect.list_failed_runs",
-                        lambda repo, limit=5: runs[:limit])
+                        lambda repo, limit=5, timeout=None: runs[:limit])
     monkeypatch.setattr("collectors.ci_collect.collect_log_text",
-                        lambda repo, run_id: ("failure", f"log {run_id}\n"))
+                        lambda repo, run_id, timeout=None: ("failure", f"log {run_id}\n"))
     sources, statuses, candidates = {}, [], []
     auto_collect.collect_github("owner/repo", sources, statuses,
                                 candidates=candidates)

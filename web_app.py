@@ -1358,7 +1358,7 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "repo must look like owner/name."}, 400)
             return
         try:
-            runs = list_failed_runs(repo)
+            runs = list_failed_runs(repo, timeout=30)
         except FileNotFoundError:
             self._send_json({"error": "gh is not installed on this server; install GitHub CLI and run gh auth login."}, 502)
             return
@@ -1397,7 +1397,8 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "Environment must be local, staging, or production."}, 400)
             return
         try:
-            conclusion, log_text = collect_log_text(repo, run_id)
+            conclusion, log_text = collect_log_text(
+                repo, run_id, timeout=REQUEST_BUDGET_SECONDS)
         except FileNotFoundError:
             self._send_json({"error": "gh is not installed on this server; install GitHub CLI and run gh auth login."}, 502)
             return
@@ -1456,7 +1457,7 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         if target.startswith(("~", "/", ".")):
             expanded = expand_user_path(target)
             try:
-                _request_policy(self.settings).open_dir(expanded)
+                os.close(_request_policy(self.settings).open_dir(expanded).fd)
                 local_repo = expanded
             except Exception:
                 self._send_json({"error": "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."}, 400)

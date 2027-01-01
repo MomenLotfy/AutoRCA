@@ -34,7 +34,7 @@ def test_allowlist_copy_only():
                      "extractors/", "redaction/", "reporting/",
                      "rules/", "schemas/", "taxonomy/", "validation/",
                      "web/", "access/", "config/", "evidence/",
-                     "llm/", "rca_request/"):
+                     "llm/", "rca_request/", "drift/"):
         assert required in DOCKERFILE, required
 
 

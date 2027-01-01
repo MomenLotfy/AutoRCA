@@ -21,7 +21,7 @@ from engine.decision import (
 )
 import logging
 
-from engine.deadline import Cancelled, Deadline, DeadlineExceeded
+from engine.deadline import Deadline, DeadlineExceeded
 from engine.rule_engine import Hypothesis, RuleEngine
 from engine.scoring_engine import ScoringEngine
 from evidence.correlation import correlate_container_oom, correlate_env_crash, correlate_fatal_exception

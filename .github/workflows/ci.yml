@@ -35,7 +35,10 @@ jobs:
           # بعض بيئات CI تعرّف /etc/.gitignore يستثني .env، وهو ما يكسر
           # اختبارات تبني مستودع Git حقيقي وتعمل commit لملف .env.
           GIT_CONFIG_NOSYSTEM: "1"
-        run: python -m pytest tests/ -v
+        run: >-
+          python -m pytest tests/ -v
+          --cov=. --cov-report=term-missing:skip-covered
+          --cov-config=pyproject.toml
 
   action-smoke:
     name: AutoRCA action on real recordings

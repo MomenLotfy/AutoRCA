@@ -11,6 +11,9 @@ requires-python = ">=3.10"
 [tool.setuptools.dynamic]
 version = {attr = "version.__version__"}
 
+[tool.coverage.run]
+omit = ["tests/*", "lab/*", "evaluation/*", "projects-for-test/*", "demo_run.py", "real_scenarios.py"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

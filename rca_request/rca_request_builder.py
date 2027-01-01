@@ -22,7 +22,7 @@ rca_request/rca_request_builder.py
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from engine.rule_engine import Hypothesis, RuleEngine

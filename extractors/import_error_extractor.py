@@ -17,7 +17,7 @@ Error termination with exit code 1).
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from typing import List
 
 from extractors.base import BaseExtractor, Location, Observation
 from extractors.registry import ExtractorMetadata, registry
