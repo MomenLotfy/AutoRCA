@@ -72,6 +72,8 @@ is enabled; otherwise 404 after auth.
 | AUTORCA_WEB_TOKEN_FILE | File containing the web token (0600). |
 | AUTORCA_WEB_HOST / AUTORCA_WEB_PORT | Web bind address and port. |
 | AUTORCA_HISTORY_DIR | Opt-in redacted history directory; unset means off. |
+| AUTORCA_METRICS_DIR | Opt-in local diagnosis metrics directory (absolute); unset means off. One whitelisted record per analysis (CLI, web, ci/k8s collect; bundle = one aggregate): timestamp, duration, outcome, failure type, source kinds, environment only. Recording failure warns, never masks the result. |
+| AUTORCA_METRICS_BASELINE_MINUTES | Owner baseline minutes per diagnosis; enables the labeled time-saved estimate in reports. |
 | AUTORCA_MAX_FILE_BYTES | Per-file read cap (ceiling 64 MiB). |
 | AUTORCA_RATE_LIMIT / AUTORCA_RATE_WINDOW_SECONDS | Web rate limit tuning. |
 | AUTORCA_LLM_API_KEY / AUTORCA_LLM_MODEL / AUTORCA_LLM_BASE_URL | Optional LLM explanation endpoint. All three configure it; the LLM only explains. |

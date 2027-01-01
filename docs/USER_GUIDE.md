@@ -95,6 +95,27 @@ explain the already-decided diagnosis in prose. It cannot change the
 diagnosis, and its output is validated. Without it, you still get
 deterministic guidance. See OPTIONS_REFERENCE for the variables.
 
+## Diagnosis metrics and reports
+
+Opt-in and local only. Set AUTORCA_METRICS_DIR to an absolute
+directory and each analysis records one whitelisted line: timestamp,
+duration, outcome (diagnosed, abstained, failed), failure type, source
+kinds, environment. No evidence, paths, repo names, or secrets. This
+covers CLI, web, and `autorca ci` / `autorca k8s` collection (through
+the CLI, exactly once); a cross-service bundle records one aggregate
+line per invocation. Commands that never reach analysis (validation
+refusals, collection failures, a successful CI run) record nothing,
+and a metrics failure only warns: it never changes a diagnosis, exit
+code, or HTTP status. Unset means off: no file, no behavior change.
+
+    autorca report [--days N] [--format text|json|markdown]
+
+The report shows counts, diagnosis and abstention rates, median
+duration, and top failure types. Estimated time saved appears only
+when you configure a baseline with --baseline-minutes N or
+AUTORCA_METRICS_BASELINE_MINUTES, and is always labeled an estimate,
+never a measurement.
+
 ## Automatic evidence collection
 
     autorca k8s <pod> -n <namespace> [--context C] [--out DIR]
