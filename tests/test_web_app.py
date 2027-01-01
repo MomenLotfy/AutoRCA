@@ -17,6 +17,19 @@ from web_app import AutoRCAHandler
 TEST_TOKEN = "test-token-for-web-app"
 
 
+@pytest.fixture(autouse=True)
+def _isolate_opt_in_stores(monkeypatch):
+    """Web tests never touch the owner's real memory/metrics dirs.
+
+    AUTORCA_MEMORY_DIR / AUTORCA_METRICS_DIR exported in a shell
+    must not leak into pytest: web analyze records into them, so
+    counts would differ between runs and pollute real stores.
+    Tests that want these stores set them explicitly.
+    """
+    monkeypatch.delenv("AUTORCA_MEMORY_DIR", raising=False)
+    monkeypatch.delenv("AUTORCA_METRICS_DIR", raising=False)
+
+
 @pytest.fixture()
 def web_server(tmp_path):
     """خادم الاختبار بيضبط توكن وجذور مسموحة زي أي تشغيل حقيقي من 5B."""
@@ -74,7 +87,8 @@ def _strip_volatile(value):
         return {
             key: _strip_volatile(item)
             for key, item in value.items()
-            if key not in {"analysis_id", "extracted_at"}
+            if key not in {"analysis_id", "extracted_at",
+                           "incident_memory"}
         }
     if isinstance(value, list):
         return [_strip_volatile(item) for item in value]

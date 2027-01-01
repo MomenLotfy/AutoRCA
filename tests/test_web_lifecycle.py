@@ -549,6 +549,10 @@ def test_deterministic_payload_is_byte_identical_across_every_llm_outcome(
     def _stable(payload: dict) -> str:
         # extracted_at is the wall clock of the run, not a property of the
         # request; every other field must be identical.
+        # incident_memory legitimately differs across runs (seen-before
+        # count grows by design); the comparison is the deterministic
+        # decision itself.
+        payload = {k: v for k, v in payload.items() if k != "incident_memory"}
         serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
         return re.sub(r'"extracted_at": "[^"]*"', '"extracted_at": "FIXED"', serialized)
 
