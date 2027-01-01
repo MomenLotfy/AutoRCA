@@ -96,8 +96,8 @@
 
 كل رفض مسار يرجع نفس الشيء:
 
-- Web: `400 {"error": "The path is not available to this server."}`
-- CLI: `[error] The path is not available to this server.` مع `exit 1`
+- Web: `400 {"error": "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."}`
+- CLI: `[error] The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory).` مع `exit 1`
 - الملف الأكبر من السقف: رسالة مستقلة (`413` في الويب).
 
 السبب الداخلي (ENOENT / EACCES / ELOOP / خارج الجذور / nlink) يُسجَّل مع معرّف

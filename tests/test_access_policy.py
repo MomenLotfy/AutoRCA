@@ -446,7 +446,7 @@ def test_31_every_denial_reason_shares_one_type_and_one_message(
     types_seen = {value[0] for value in seen.values()}
     messages_seen = {value[1] for value in seen.values()}
     assert types_seen == {AccessDenied}
-    assert messages_seen == {"The path is not available to this server."}
+    assert messages_seen == {"The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."}
     # الرسالة ما فيها أي مسار ولا اسم ملف (مفيش oracle).
     only_message = messages_seen.pop()
     assert str(root) not in only_message
