@@ -10,6 +10,12 @@ report schema and corpus schema are versioned separately.
 
 ### Added
 
+- Auto Analyze in the web UI: one local path or `owner/repository`, read-only collection from GitHub, Docker, Kubernetes, and local evidence files, per-source collected/unavailable reporting, project-related workload selection, older failed GitHub runs tried on abstention, and a clear abstention display. GitHub web integration lists recent failed runs or diagnoses a pasted run URL/id via the machine's `gh`; no GitHub token is entered, read, or stored, and the local repository option remains.
+- Web UI reorganized into scenario tabs (Auto / GitHub / Manual evidence / Report & history) with the approved prototype layout, seen-before and diagnosis-report panels, and tilde expansion for local paths.
+- PR diagnosis comment (opt-in `comment-on-pr`, off by default): one self-updating comment with the diagnosis or honest abstention, evidence, rule weight, and fix steps.
+- Diagnosis metrics and `autorca report` (opt-in `AUTORCA_METRICS_DIR`): counts, diagnosis/abstention rates, median duration, top failure types, and recurrence tracking for failure types diagnosed at least twice; estimated time saved only with an owner baseline and labeled an estimate.
+- Deterministic fix suggestion for FT001-FT015 in text, JSON, bundle, PR comment, and web reports; patch-like guidance only with `--suggest-fix` and explicit placeholders. AutoRCA never applies a fix itself.
+
 - Incident memory (opt-in, AUTORCA_MEMORY_DIR): diagnosed
   single-incident analyses record a whitelisted fingerprint
   (failure type, source kinds, environment, key evidence names

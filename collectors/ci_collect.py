@@ -78,12 +78,12 @@ def _gh_timed(timeout, *args):
                           errors="replace", timeout=timeout)
 
 
-def list_failed_runs(repo: str, limit: int = 20) -> list:
+def list_failed_runs(repo: str, limit: int = 20, timeout: float = 30) -> list:
     """Recent failed runs via the user's gh, read-only, whitelisted."""
     repo = validate_repo(repo)
     limit = max(1, min(int(limit), 30))
     result = _gh_timed(
-        30, "run", "list", "--repo", repo, "--status", "failure",
+        max(0.1, min(30, timeout)), "run", "list", "--repo", repo, "--status", "failure",
         "--limit", str(limit), "--json",
         "databaseId,workflowName,conclusion,status,createdAt,headBranch,displayTitle",
     )
@@ -110,12 +110,22 @@ def list_failed_runs(repo: str, limit: int = 20) -> list:
     return runs
 
 
-def collect_log_text(repo: str, run_id) -> tuple[str, str]:
-    """(conclusion, redacted log text in memory). Success: empty log."""
+def collect_log_text(repo: str, run_id, timeout: float = 120) -> tuple[str, str]:
+    """(conclusion, redacted log text in memory). Success: empty log.
+
+    ``timeout`` is an overall budget for every gh call below.
+    """
+    import time as _time
+    _deadline = _time.monotonic() + max(0.1, timeout)
+    def _left(cap):
+        left = _deadline - _time.monotonic()
+        if left <= 0:
+            raise TimeoutError("github collect budget exhausted")
+        return min(cap, left)
     repo = validate_repo(repo)
     run_id = validate_run_id(run_id)
     base = ["run", "view", run_id, "--repo", repo]
-    view = _gh_timed(30, *base, "--json", "status,conclusion,workflowName")
+    view = _gh_timed(_left(30), *base, "--json", "status,conclusion,workflowName")
     if view.returncode != 0:
         raise RuntimeError(redact_text(view.stderr.strip())
                            or "gh run view failed (is gh installed and logged in?)")
@@ -123,9 +133,9 @@ def collect_log_text(repo: str, run_id) -> tuple[str, str]:
     conclusion = str(info.get("conclusion") or info.get("status") or "")
     if conclusion == "success":
         return conclusion, ""
-    log = _gh_timed(90, *base, "--log-failed")
+    log = _gh_timed(_left(90), *base, "--log-failed")
     if log.returncode != 0 or not log.stdout.strip():
-        log = _gh_timed(90, *base, "--log")
+        log = _gh_timed(_left(90), *base, "--log")
     if log.returncode != 0 or not log.stdout.strip():
         raise RuntimeError(redact_text(log.stderr.strip())
                            or "no logs returned for this run")

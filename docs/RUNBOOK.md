@@ -81,6 +81,10 @@ TLS-terminating proxy fronts it):
       -v "$PWD/autorca_token:/run/secrets/autorca_token:ro" \
       --entrypoint python autorca /app/web_app.py
 
+### Auto Analyze and API endpoints
+
+Auto Analyze (`POST /api/auto-analyze`) takes a local repository path (a leading tilde is expanded, then the allowed-roots check applies) or `owner/repository`, and collects read-only from GitHub via the machine's `gh`, Docker, Kubernetes, and known local evidence files within an overall budget; each source reports collected or unavailable with its reason. `GET /api/github/runs` lists recent failed runs and `POST /api/github/diagnose` diagnoses one run URL/id; no GitHub token is entered, read, or stored. `GET /api/report` returns the opt-in diagnosis metrics summary (404 when metrics are off). All endpoints require the web token and pass the same Host/Origin/rate-limit checks.
+
 ### Token: sources and rotation
 
 Sources, in order: AUTORCA_WEB_TOKEN (environment), then
@@ -243,6 +247,8 @@ Logs: the server and CLI write to stdout/stderr only; there is no log
 file to rotate. Capture them with your process manager or container
 runtime. Tokens and secrets are redacted from output and never
 printed; if you see one, treat it as a bug and rotate the token.
+
+Note for real-Git test fixtures: some hosts apply a system gitignore that excludes `.env`, which can make a fixture commit report nothing to commit; run such tests with `GIT_CONFIG_NOSYSTEM=1` or force-add the file.
 
 ## Verify an installation
 

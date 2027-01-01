@@ -47,6 +47,7 @@ COPY access/ access/
 COPY cli/ cli/
 COPY collectors/ collectors/
 COPY config/ config/
+COPY drift/ drift/
 COPY engine/ engine/
 COPY evidence/ evidence/
 COPY extractors/ extractors/

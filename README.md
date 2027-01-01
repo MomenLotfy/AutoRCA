@@ -221,6 +221,8 @@ AUTORCA_ALLOWED_ROOTS=/path/to/evidence python3 web_app.py
 # http://127.0.0.1:5000
 ```
 
+The UI has four scenario tabs. **Auto Analyze** takes one local repository path or `owner/repository` and collects evidence read-only from GitHub (recent failed runs via your `gh`), Docker, Kubernetes, and known local evidence files, reporting each source as collected or unavailable with an honest reason; unrelated containers/pods are ignored, and older failed runs are tried when the latest abstains. The **GitHub** tab lists recent failed runs or diagnoses a pasted run URL/id; no GitHub token is entered, read, or stored. **Manual evidence** and **Report & history** cover the fields and summaries below. API endpoints (all behind the same token/Host/Origin/rate-limit checks): `POST /api/auto-analyze`, `GET /api/github/runs`, `POST /api/github/diagnose`, `GET /api/report`, plus `POST /api/analyze` and `GET /api/history`.
+
 In the UI you point at evidence files by path or upload them
 (in-memory only, never written to disk); the repo field is optional
 when evidence files are supplied. The decision panel shows the
