@@ -6,7 +6,7 @@ variable the code does not have.
 
 ## CLI: autorca
 
-    autorca --version        print "autorca 0.2.0"
+    autorca --version        print "autorca 0.3.0"
     autorca k8s <pod> [-n NAMESPACE]
     autorca analyze [options]
 

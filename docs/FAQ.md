@@ -29,7 +29,7 @@ access and a permission design first.
 saved evidence; collection happens where cluster access already
 exists. Web mode in the image is documented in RUNBOOK.md.
 
-**Can I pin the image?** Yes: ghcr.io/momenlotfy/autorca:0.2.0,
+**Can I pin the image?** Yes: ghcr.io/momenlotfy/autorca:0.3.0,
 and pin by digest in production (see RUNBOOK.md).
 
 **What if evidence is huge?** Per-file cap 8 MiB default, 64 MiB

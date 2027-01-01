@@ -4,7 +4,7 @@ The distribution version lives in version.py only. The CLI
 --version output, the web Server header and pyproject.toml
 (setuptools dynamic version) derive from it, and
 tests/test_version.py fails if they drift. Rules-config
-(rules-config-v9), the JSON report schema and the corpus schema
+(rules-config-v12), the JSON report schema and the corpus schema
 are versioned separately; a distribution release does not change
 them, and changing them does not by itself bump this version.
 

@@ -63,7 +63,7 @@ def test_ci_asserts_image_contents_and_web_mode():
     ci = (REPO_ROOT / ".github/workflows/ci.yml").read_text(
         encoding="utf-8"
     )
-    assert "autorca 0.2.0" in ci
+    assert "autorca 0.3.0" in ci
     assert "find_spec('pytest')" in ci
     assert "web started without roots/token" in ci
     assert "Web mode smoke" in ci

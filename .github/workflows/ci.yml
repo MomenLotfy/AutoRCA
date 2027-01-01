@@ -69,7 +69,7 @@ jobs:
           echo "$out" | grep -q '"label": "unschedulable_pod"'
       - name: Image contents, version and web refusal
         run: |
-          docker run --rm --network none autorca --version | grep -qx "autorca 0.2.0"
+          docker run --rm --network none autorca --version | grep -qx "autorca 0.3.0"
           docker run --rm --network none --entrypoint python autorca -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('pytest') is None else 1)"
           docker run --rm --network none --entrypoint sh autorca -c "test ! -e /app/tests && test ! -e /app/lab && test ! -e /app/.env && test ! -e /app/api && test ! -e /app/persistence && ! command -v kubectl >/dev/null"
           docker run --rm --network none --entrypoint sh autorca -c 'test "$(id -u)" = 10001'

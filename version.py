@@ -6,4 +6,4 @@ this value. Rules-config, JSON schema and corpus schema versions
 are versioned separately and are not this number.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
