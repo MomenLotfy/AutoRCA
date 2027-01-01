@@ -42,6 +42,7 @@ ALLOWED_PREFIXES = {
     "tests/": "الاختبارات (مسموح في المواصفات)",
 }
 ALLOWED_FILES = {
+    "collectors/auto_collect.py": "auto mode read-only collection only: gh latest failed run, docker ps/logs, kubectl get pods/logs/events, bounded local evidence discovery; argv only, strict validation, timeouts and caps, no token read or stored, writes nothing",
     "collectors/k8s_collect.py": "read-only kubectl (get, logs) and writes the sanitized evidence",
     "collectors/ci_collect.py": "read-only gh run view/list (status, failed logs, recent failed runs for the web UI) and writes the redacted ci_log evidence; strict owner/repo/run validation, argv only, no token read or stored",
     "collectors/drift_collect.py": "pre-deploy drift: reads declared/actual files via AccessPolicy only, optional read-only kubectl get (workloads/services as JSON, Secret/ConfigMap existence via -o name so no secret value reaches the process); writes nothing",
