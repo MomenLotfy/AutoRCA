@@ -141,6 +141,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
+    analyze.add_argument("--suggest-fix", action="store_true",
+                         help="Include patch-like fix guidance with placeholder values only; never applied automatically.")
     report = subparsers.add_parser(
         "report", help="Aggregate opt-in diagnosis metrics.")
     report.add_argument("--days", type=int, default=None,
@@ -427,7 +429,8 @@ def run_analyze(args: argparse.Namespace) -> int:
 
             if args.format == "json":
                 document = build_json_report(
-                    result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints
+                    result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints,
+                    suggest_fix_patch=args.suggest_fix,
                 )
                 print(json.dumps(document, ensure_ascii=False, indent=2))
                 return result.decision.exit_code
@@ -437,7 +440,8 @@ def run_analyze(args: argparse.Namespace) -> int:
             if result.selected:
                 severity = pipeline._taxonomy_index[result.selected.failure_type_id]["default_severity"]
             report = renderer.render(
-                result, commit_sha=commit_sha, confidence=confidence, severity=severity
+                result, commit_sha=commit_sha, confidence=confidence, severity=severity,
+                suggest_fix_patch=args.suggest_fix,
             )
 
             print(report)

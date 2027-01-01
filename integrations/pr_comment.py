@@ -29,6 +29,12 @@ def build_comment(report: dict) -> str:
             "",
             f"**Suggested check:** {_inline(cause.get('suggested_fix') or '-')}",
         ]
+        suggestion = report.get("fix_suggestion") or {}
+        steps = suggestion.get("steps") or []
+        if steps:
+            lines += ["", "**Fix suggestion (approve before applying):**"]
+            lines += [f"{index}. {_inline(step)}"
+                      for index, step in enumerate(steps, 1)]
     elif report.get("status") == "abstained":
         lines += [
             "**AutoRCA abstained:** the evidence was not sufficient to name a root cause.",
