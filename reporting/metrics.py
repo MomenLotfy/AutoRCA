@@ -14,6 +14,14 @@ are skipped on read, never fatal. Retention: last MAX_RECORDS.
 Estimated time saved appears only when the owner configures a baseline
 (--baseline-minutes or AUTORCA_METRICS_BASELINE_MINUTES) and is always
 labeled an estimate; without a baseline no savings number is produced.
+
+Recurrence tracking: the report also lists failure types diagnosed
+at least twice in the window, with count, share, first/last seen,
+a deterministic trend (first vs second half of the window) and
+generic fix steps. Computed from the same whitelisted records;
+web history is deliberately not merged in (separate opt-in store,
+would double-count web analyses). No recurrence is claimed from
+zero or one occurrence.
 """
 from __future__ import annotations
 
@@ -27,6 +35,8 @@ import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from reporting.fix_suggestion import generic_fix_steps
 
 METRICS_FILENAME = "metrics.jsonl"
 MAX_RECORDS = 10000
@@ -276,6 +286,90 @@ def record_analysis(*, outcome, duration_ms, failure_type_id,
     return True
 
 
+RECURRENCE_MIN_COUNT = 2
+
+
+def _record_timestamp(record):
+    try:
+        ts = datetime.fromisoformat(record["ts"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(timezone.utc)
+
+
+def recurrence(records, *, days=None, now=None):
+    """Failure types diagnosed at least twice in the window.
+
+    Deterministic: trend compares occurrence counts in the first and
+    second half of the window (--days) or of the observed diagnosis
+    span (no window). Only whitelisted fields are emitted: failure
+    type, count, share of diagnoses, first/last seen, trend, halves,
+    frequency per week (only when the span is at least a day), and
+    generic fix steps for that failure type. Extra record fields are
+    ignored, so raw evidence or secrets cannot leak through here.
+    Empty or single-occurrence input yields no recurrence claim.
+    """
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    cutoff = now - timedelta(days=days) if days is not None else None
+    diagnosed_total = 0
+    by_type = {}
+    for record in records or []:
+        if not isinstance(record, dict) \
+                or record.get("outcome") != "diagnosed":
+            continue
+        ts = _record_timestamp(record)
+        if ts is None or (cutoff is not None and ts < cutoff):
+            continue
+        diagnosed_total += 1
+        ft = record.get("failure_type_id")
+        if ft and _FT_RE.match(str(ft)):
+            by_type.setdefault(str(ft), []).append(ts)
+    if not diagnosed_total:
+        return []
+    all_ts = [ts for stamps in by_type.values() for ts in stamps]
+    if cutoff is not None:
+        start, end = cutoff, max([now] + all_ts)
+    elif all_ts:
+        start, end = min(all_ts), max(all_ts)
+    else:
+        return []
+    span_days = (end - start).total_seconds() / 86400
+    midpoint = start + (end - start) / 2
+    items = []
+    for ft, stamps in by_type.items():
+        if len(stamps) < RECURRENCE_MIN_COUNT:
+            continue
+        stamps = sorted(stamps)
+        first_half = sum(1 for ts in stamps if ts < midpoint)
+        second_half = len(stamps) - first_half
+        if span_days <= 0 or first_half == second_half:
+            trend = "stable"
+        elif second_half > first_half:
+            trend = "increasing"
+        else:
+            trend = "decreasing"
+        items.append({
+            "failure_type_id": ft,
+            "count": len(stamps),
+            "share_of_diagnosed": round(len(stamps) / diagnosed_total, 4),
+            "first_seen": stamps[0].isoformat(),
+            "last_seen": stamps[-1].isoformat(),
+            "trend": trend,
+            "first_half_count": first_half,
+            "second_half_count": second_half,
+            "frequency_per_week": (
+                round(len(stamps) * 7 / span_days, 2)
+                if span_days >= 1 else None),
+            "fix_steps": generic_fix_steps(ft),
+        })
+    items.sort(key=lambda i: (-i["count"], i["failure_type_id"]))
+    return items[:10]
+
+
 def aggregate(records, *, days=None, baseline_minutes=None, now=None):
     now = now or datetime.now(timezone.utc)
     if days is not None:
@@ -302,6 +396,8 @@ def aggregate(records, *, days=None, baseline_minutes=None, now=None):
         "top_failure_types": [
             {"failure_type_id": ft, "count": n}
             for ft, n in top.most_common(10)],
+        "recurring_failure_types": recurrence(
+            records, days=days, now=now),
     }
     if baseline_minutes is not None:
         if baseline_minutes <= 0:
@@ -317,6 +413,30 @@ def aggregate(records, *, days=None, baseline_minutes=None, now=None):
     return report
 
 
+def _recurrence_lines(report, md):
+    items = report.get("recurring_failure_types") or []
+    if not items:
+        return ["Recurring failure types: none detected (a type must "
+                "be diagnosed at least twice in the window)."]
+    lines = ["### Recurring failure types" if md
+             else "Recurring failure types:"]
+    for item in items:
+        rate = (f", {item['frequency_per_week']}/week"
+                if item.get("frequency_per_week") is not None else "")
+        prefix = "- " if md else "  "
+        lines.append(
+            f"{prefix}{item['failure_type_id']}: {item['count']} times "
+            f"({item['share_of_diagnosed']:.1%} of diagnoses{rate}), "
+            f"trend {item['trend']} "
+            f"({item['first_half_count']} first half, "
+            f"{item['second_half_count']} second half), "
+            f"first {item['first_seen'][:10]}, "
+            f"last {item['last_seen'][:10]}")
+        for step in item.get("fix_steps") or []:
+            lines.append(f"{'  - ' if md else '    - '}{step}")
+    return lines
+
+
 def render_report(report, fmt="text"):
     if fmt == "json":
         return json.dumps(report, indent=2)
@@ -329,6 +449,7 @@ def render_report(report, fmt="text"):
     if report["total_analyses"] == 0:
         lines.append("No analyses recorded. Enable metrics with "
                      "AUTORCA_METRICS_DIR and run an analysis first.")
+        lines.extend(_recurrence_lines(report, md))
         return "\n".join(lines)
     lines.append(f"Analyses: {report['total_analyses']}")
     lines.append(f"Diagnosed: {report['diagnosed']} "
@@ -342,6 +463,7 @@ def render_report(report, fmt="text"):
         for item in report["top_failure_types"]:
             prefix = "- " if md else "  "
             lines.append(f"{prefix}{item['failure_type_id']}: {item['count']}")
+    lines.extend(_recurrence_lines(report, md))
     estimate = report.get("estimated_time_saved")
     if estimate:
         lines.append(
