@@ -234,7 +234,7 @@ def test_k8s_pod_outside_roots_denied_uniformly(make_server, tmp_path):
             headers={"X-AutoRCA-Token": TEST_TOKEN},
         )
         assert status == 400
-        assert body["error"] == "The path is not available to this server."
+        assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_k8s_events_symlink_escape_denied(make_server, tmp_path):
@@ -251,7 +251,7 @@ def test_k8s_events_symlink_escape_denied(make_server, tmp_path):
         headers={"X-AutoRCA-Token": TEST_TOKEN},
     )
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_oversized_kernel_log_is_413(make_server, tmp_path):

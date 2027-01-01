@@ -240,7 +240,7 @@ def test_cli_denial_output_has_no_path(tmp_path):
 
     error_lines = [line for line in stderr.splitlines() if not line.startswith("[info]")]
     joined = "\n".join(error_lines)
-    assert "The path is not available to this server." in joined
+    assert "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)." in joined
     _assert_clean(joined, "stderr الـCLI")
 
 

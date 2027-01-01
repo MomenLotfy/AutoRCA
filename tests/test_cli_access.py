@@ -24,7 +24,7 @@ import pytest
 from cli.main import build_arg_parser, run_analyze
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-UNIFIED = "The path is not available to this server."
+UNIFIED = "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 TOO_LARGE = "The file is larger than the allowed limit."
 
 

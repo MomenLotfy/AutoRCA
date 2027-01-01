@@ -16,7 +16,9 @@ from __future__ import annotations
 
 # الرسالة الموحدة الوحيدة لكل رفض مسار. نفس النص اللي بيرجع في الويب
 # (400) وفي الـCLI. مفيش نسخة تانية منه في الكود.
-DENY_MESSAGE = "The path is not available to this server."
+DENY_MESSAGE = (
+    "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
+)
 
 # رسالة الحجم. مستقلة عن DENY_MESSAGE لأن الحالة مختلفة (413)، ومفيش فيها
 # أي تفصيل عن المسار أو الاسم.

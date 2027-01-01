@@ -120,7 +120,7 @@ def test_path_outside_allowed_roots_is_rejected(make_server, tmp_path):
     # من 5B الرسالة موحدة: مفيش تفريق بين "برّه الجذور" و"مش موجود" ولا
     # أي مسار في الرد.
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
     assert str(outside) not in json.dumps(body)
 
 
@@ -359,7 +359,7 @@ def test_absolute_path_outside_allowed_roots_is_denied(make_server, tmp_path):
         headers={"X-AutoRCA-Token": "s3cret"},
     )
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_path_traversal_is_denied_with_the_same_message(make_server, tmp_path):
@@ -371,7 +371,7 @@ def test_path_traversal_is_denied_with_the_same_message(make_server, tmp_path):
         headers={"X-AutoRCA-Token": "s3cret"},
     )
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_symlink_traversal_is_denied(make_server, tmp_path):
@@ -387,7 +387,7 @@ def test_symlink_traversal_is_denied(make_server, tmp_path):
         headers={"X-AutoRCA-Token": "s3cret"},
     )
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_oversized_file_is_413(make_server, tmp_path):
@@ -415,7 +415,7 @@ def test_special_file_is_denied(make_server, tmp_path):
         headers={"X-AutoRCA-Token": "s3cret"},
     )
     assert status == 400
-    assert body["error"] == "The path is not available to this server."
+    assert body["error"] == "The path is not available to this server. Use a full path inside the allowed roots (a leading tilde is expanded to your home directory)."
 
 
 def test_denial_responses_do_not_disclose_which_reason_applied(make_server, tmp_path):

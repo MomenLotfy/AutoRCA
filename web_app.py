@@ -660,6 +660,26 @@ def resolve_text_field(payload: dict, field: str) -> str:
     return raw.strip()
 
 
+def expand_user_path(value: str) -> str:
+    """Expand a leading ~ or ~user before the allowed-roots check.
+
+    The browser sends the text as typed, so ~/Desktop/AutoRCA must be
+    expanded here (the shell would have done it in a terminal).
+    Expansion only rewrites the prefix; the result still goes through
+    AccessPolicy, so traversal (..), symlink escapes and paths outside
+    the allowed roots are still denied. An unknown ~user is left
+    unchanged and denied downstream as a relative path.
+    """
+    if not value.startswith("~"):
+        return value
+    head, sep, _rest = value.partition("/")
+    username = head[1:]
+    if username and not all(c.isalnum() or c in "._-" for c in username):
+        return value
+    expanded = os.path.expanduser(value)
+    return expanded if os.path.isabs(expanded) else value
+
+
 def analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
@@ -839,7 +859,7 @@ def _analyze_incident(
 ) -> dict:
     settings = settings or AutoRCAHandler.settings
 
-    repo = resolve_text_field(payload, "repo")
+    repo = expand_user_path(resolve_text_field(payload, "repo"))
     environment = resolve_text_field(payload, "environment")
     resolve_text_field(payload, "full_name")  # strict typing; value read later
     no_diff = payload.get("no_diff", False)
@@ -847,7 +867,7 @@ def _analyze_incident(
         raise AnalysisRequestError(
             f"The no_diff field must be a boolean, not {type(no_diff).__name__}."
         )
-    source_paths = {field: resolve_path_field(payload, field)
+    source_paths = {field: expand_user_path(resolve_path_field(payload, field))
                     for field, _ in SOURCE_FIELDS}
     uploaded = dict(uploads or {})
     if set(uploaded) - {field for field, _ in SOURCE_FIELDS}:
