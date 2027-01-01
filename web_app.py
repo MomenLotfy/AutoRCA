@@ -1467,16 +1467,54 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
             except ValueError:
                 self._send_json({"error": "Target must be a local path or owner/repository."}, 400)
                 return
-        sources, statuses = collect_auto(github_repo=github_repo, local_repo=local_repo)
+        candidates = []
+        sources, statuses = collect_auto(
+            github_repo=github_repo, local_repo=local_repo,
+            github_candidates=candidates)
         if not sources:
             self._send_json({"auto_sources": statuses,
                              "message": "No evidence could be collected automatically. See each source status, or use the manual fields below."}, 200)
             return
+        payload_base = {"repo": local_repo or "", "environment": environment,
+                        "full_name": github_repo or "",
+                        "no_diff": not local_repo}
         try:
-            result = analyze_incident(
-                {"repo": local_repo or "", "environment": environment,
-                 "full_name": github_repo or "", "no_diff": not local_repo},
-                self.settings, uploads=sources)
+            result = analyze_incident(payload_base, self.settings,
+                                      uploads=sources)
+            run_outcomes = []
+            decision = result.get("deterministic") or {}
+            if candidates:
+                run_outcomes.append({
+                    "run_id": candidates[0]["run_id"],
+                    "outcome": decision.get("status") or "unknown",
+                    "reason_code": decision.get("reason_code")})
+            # Abstained on the latest run: try older failed runs (bounded)
+            # until one is diagnosable, reporting every outcome honestly.
+            for candidate in candidates[1:]:
+                if decision.get("status") == "diagnosed":
+                    break
+                trial_sources = dict(sources)
+                trial_sources["ci_log"] = candidate["log"]
+                trial = analyze_incident(payload_base, self.settings,
+                                         uploads=trial_sources)
+                trial_decision = trial.get("deterministic") or {}
+                run_outcomes.append({
+                    "run_id": candidate["run_id"],
+                    "outcome": trial_decision.get("status") or "unknown",
+                    "reason_code": trial_decision.get("reason_code")})
+                if trial_decision.get("status") == "diagnosed":
+                    result, decision = trial, trial_decision
+            if run_outcomes:
+                result["auto_github_runs"] = run_outcomes
+                if decision.get("status") != "diagnosed":
+                    result["auto_message"] = (
+                        f"Checked {len(run_outcomes)} recent failed "
+                        "GitHub run(s); none was diagnosable from its "
+                        "evidence. Each run outcome is listed below.")
+                elif len(run_outcomes) > 1:
+                    result["auto_message"] = (
+                        "The latest failed run was not diagnosable; "
+                        f"run {run_outcomes[-1]['run_id']} was.")
         except AnalysisRequestError as exc:
             self._send_json({"error": str(exc)}, 400)
             return

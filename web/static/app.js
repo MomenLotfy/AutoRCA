@@ -397,7 +397,11 @@ if (autoButton) autoButton.addEventListener("click", async () => {
       autoSources.append(row);
     });
     if (payload.message) { setAutoStatus(payload.message); return; }
-    setAutoStatus("");
+    const decision = payload.deterministic || {};
+    setAutoStatus(payload.auto_message ||
+      (decision.status === "diagnosed"
+        ? "Diagnosis complete — see the decision panel."
+        : "AutoRCA abstained — see why in the decision panel."));
     render(payload);
   } catch (error) {
     setAutoStatus(error.message || "Auto analysis could not run.");
@@ -412,7 +416,37 @@ function render(payload) {
   text("#incident-id", decision.analysis_id);
   text("#footer-analysis-id", decision.analysis_id);
   text("#environment-badge", String(decision.environment || "—").toUpperCase());
-  text("#root-cause", decision.root_cause ? humanize(decision.root_cause) : "No root cause above the threshold");
+  text("#root-cause", decision.root_cause ? humanize(decision.root_cause)
+    : decision.status === "abstained" ? "Abstained — no root cause named"
+    : "No root cause above the threshold");
+  const abstentionBlock = document.querySelector("#abstention-block");
+  if (abstentionBlock) {
+    const abstained = decision.status && decision.status !== "diagnosed";
+    abstentionBlock.hidden = !abstained;
+    if (abstained) {
+      text("#abstention-summary",
+        `Status: ${decision.status}` +
+        (decision.reason_code ? ` (${decision.reason_code})` : "") +
+        (decision.detail ? ` — ${decision.detail}` : ""));
+      const box = document.querySelector("#abstention-sources");
+      box.replaceChildren();
+      (Array.isArray(payload.auto_sources) ? payload.auto_sources : [])
+        .forEach((entry) => {
+          const row = document.createElement("div");
+          row.className = "evidence";
+          row.textContent = `${entry.source}: ${entry.state} — ${entry.detail}`;
+          box.append(row);
+        });
+      (Array.isArray(payload.auto_github_runs) ? payload.auto_github_runs : [])
+        .forEach((run) => {
+          const row = document.createElement("div");
+          row.className = "evidence";
+          row.textContent = `GitHub run ${run.run_id}: ${run.outcome}` +
+            (run.reason_code ? ` (${run.reason_code})` : "");
+          box.append(row);
+        });
+    }
+  }
   text("#confidence-value", confidence === null ? "—" : confidence.toFixed(2));
   text("#severity", decision.severity ? String(decision.severity).toUpperCase() : "—");
   text("#commit-sha", decision.commit_sha ? String(decision.commit_sha).slice(0, 12) : "—");
