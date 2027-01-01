@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cli.main import main  # noqa: E402
+from integrations.pr_comment import maybe_comment  # noqa: E402
 
 FILES = {
     "AUTORCA_TRACEBACK": "--traceback", "AUTORCA_DOCKER_LOG": "--docker-log",
@@ -46,7 +47,7 @@ def summary(report: dict) -> str:
     cause = report["root_cause"]
     if cause:
         lines += [f"**Root cause:** `{cause['label']}` ({cause['failure_type_id']})",
-                  f"**Severity:** {cause['severity']} | **Confidence:** {cause['confidence']:.0%}",
+                  f"**Severity:** {cause['severity']} | **Confidence (rule weight):** {cause['confidence']:.2f}",
                   "", f"**Suggested check:** {_inline(cause['suggested_fix'] or '-')}"]
     lines += ["", "~~~text"]
     lines += [f"{_inline(e['source'])}:{e['line']}  {_inline(e['summary'])}" for e in report["evidence"]]
@@ -74,6 +75,13 @@ def run(env=None) -> int:
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
             handle.write(f"status={report['status']}\nreason={report['reason_code'] or ''}\n"
                          f"root-cause={cause.get('label', '')}\nreport={target.resolve()}\n")
+    try:
+        comment_status = maybe_comment(report, env)
+    except Exception as error:  # comment failure never masks the diagnosis
+        print(f"[warn] PR comment failed: {error}", file=sys.stderr)
+    else:
+        if comment_status not in ("disabled", "no-pr-context"):
+            print(f"[info] PR diagnosis comment {comment_status}")
     if report["status"] == "diagnosed":
         return 0
     if report["status"] == "abstained":

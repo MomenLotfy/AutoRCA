@@ -81,14 +81,14 @@ Action-internal variables (set by action.yml, not by users):
 AUTORCA_REPO, AUTORCA_TRACEBACK, AUTORCA_DOCKER_LOG,
 AUTORCA_DOCKER_EVENTS, AUTORCA_KERNEL_LOG, AUTORCA_K8S_EVENTS,
 AUTORCA_K8S_POD, AUTORCA_CI_LOG, AUTORCA_ENVIRONMENT, AUTORCA_DIFF,
-AUTORCA_FAIL_ON_ABSTAIN, AUTORCA_REPORT.
+AUTORCA_FAIL_ON_ABSTAIN, AUTORCA_COMMENT_ON_PR, AUTORCA_REPORT.
 
 ## GitHub Action
 
 Inputs: `traceback`, `docker-log`, `docker-events`, `kernel-log`,
 `k8s-events`, `k8s-pod`, `ci-log`, `environment` (default
 production), `diff` (default true, needs fetch-depth 2),
-`fail-on-abstain` (default false).
+`fail-on-abstain` (default false), `comment-on-pr` (default false; posts or updates one marked diagnosis comment on the pull request, needs `pull-requests: write` on that job and `GH_TOKEN` in env; outside a PR it is a no-op).
 Outputs: `status`, `reason`, `root-cause`, `report`.
 
 ## Automatic evidence collection
