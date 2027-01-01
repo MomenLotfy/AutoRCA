@@ -67,6 +67,34 @@ const clearStatus = () => {
   delete status.dataset.kind;
 };
 
+
+// Approved prototype presentation: source cards, run cards, KPI report.
+const SOURCE_ICONS = { github: "🐙", docker: "🐳", kubernetes: "☸️", local_files: "🗂️" };
+const SOURCE_TITLES = { github: "GitHub Actions", docker: "Docker",
+  kubernetes: "Kubernetes", local_files: "Local evidence files" };
+function sourceCard(entry) {
+  const row = document.createElement("div");
+  row.className = "source";
+  const icon = document.createElement("div");
+  icon.className = "ic"; icon.textContent = SOURCE_ICONS[entry.source] || "◉";
+  const body = document.createElement("div");
+  const title = document.createElement("h4");
+  title.textContent = SOURCE_TITLES[entry.source] || humanize(entry.source);
+  const detail = document.createElement("p");
+  detail.textContent = entry.detail || "";
+  body.append(title, detail);
+  const badge = document.createElement("span");
+  const collected = entry.state === "collected";
+  badge.className = "badge " + (collected ? "b-ok" : "b-na");
+  badge.textContent = collected ? "COLLECTED" : "UNAVAILABLE";
+  row.append(icon, body, badge);
+  return row;
+}
+function renderSourceCards(box, entries) {
+  box.replaceChildren();
+  (Array.isArray(entries) ? entries : []).forEach((e) => box.append(sourceCard(e)));
+}
+
 const humanize = (label) => String(label || "").replace(/_/g, " ");
 
 form.addEventListener("submit", async (event) => {
@@ -177,7 +205,7 @@ async function loadHistory(token) {
     historyList.replaceChildren();
     if (records.length === 0) {
       const row = document.createElement("div");
-      row.className = "evidence evidence--empty";
+      row.className = "evidence--empty";
       row.textContent = "No stored investigations yet.";
       historyList.append(row);
       setHistoryStatus("");
@@ -186,16 +214,24 @@ async function loadHistory(token) {
     records.forEach((record, index) => {
       const row = document.createElement("button");
       row.type = "button";
-      row.className = "evidence";
-      row.style.setProperty("--i", String(Math.min(index, 8)));
-      const when = String(record.recorded_at || "");
-      const outcome = record.root_cause
+      row.className = "history-row";
+      const when = String(record.recorded_at || "").slice(0, 16).replace("T", " ");
+      const diagnosed = Boolean(record.root_cause);
+      const outcome = diagnosed
         ? humanize(record.root_cause)
         : String(record.status || "unknown").replace(/_/g, " ");
       const confidence = typeof record.confidence === "number"
-        ? ` · confidence ${record.confidence.toFixed(2)} (rule weight)`
-        : "";
-      row.textContent = `${when} · ${outcome}${confidence}`;
+        ? ` · ${record.confidence.toFixed(2)} (rule weight)` : "";
+      const main = document.createElement("span");
+      const bold = document.createElement("b"); bold.textContent = outcome;
+      const small = document.createElement("small");
+      small.textContent = `${when}${confidence}`;
+      main.append(bold, small);
+      const tag = document.createElement("span");
+      tag.className = "tag " + (diagnosed ? "tag-diag" : "tag-abst");
+      tag.textContent = diagnosed ? "DIAGNOSED" : "ABSTAINED";
+      tag.style.marginLeft = "auto";
+      row.append(main, tag);
       row.addEventListener("click", () => showHistoryRecord(record.id, effective));
       historyList.append(row);
     });
@@ -264,38 +300,68 @@ async function loadReport() {
     const report = payload.report || {};
     setReportStatus("");
     reportSummary.replaceChildren();
-    const lines = [
-      `Analyses: ${report.total_analyses ?? 0}`,
-      `Diagnosed: ${report.diagnosed ?? 0}` +
-        (report.diagnosis_rate != null
-          ? ` (${(report.diagnosis_rate * 100).toFixed(1)}%)` : ""),
-      `Abstained: ${report.abstained ?? 0}` +
-        (report.abstention_rate != null
-          ? ` (${(report.abstention_rate * 100).toFixed(1)}%)` : ""),
-      `Failed: ${report.failed ?? 0}`,
-    ];
-    if (report.median_duration_ms != null) {
-      lines.push(`Median duration: ${report.median_duration_ms} ms`);
+    const kpis = document.createElement("div");
+    kpis.className = "kpis"; kpis.style.marginTop = "16px";
+    const pct = (v) => v == null ? "—" : `${(v * 100).toFixed(0)}%`;
+    const median = report.median_duration_ms == null ? "—"
+      : report.median_duration_ms >= 1000
+        ? `${(report.median_duration_ms / 1000).toFixed(1)}s`
+        : `${report.median_duration_ms}ms`;
+    [["Analyses", report.total_analyses ?? 0],
+     ["Diagnosed", pct(report.diagnosis_rate)],
+     ["Abstained honestly", pct(report.abstention_rate)],
+     ["Median duration", median]].forEach(([label, value]) => {
+      const card = document.createElement("div"); card.className = "kpi";
+      const v = document.createElement("div"); v.className = "v"; v.textContent = String(value);
+      const k = document.createElement("div"); k.className = "k"; k.textContent = label;
+      card.append(v, k); kpis.append(card);
+    });
+    reportSummary.append(kpis);
+    const top = Array.isArray(report.top_failure_types) ? report.top_failure_types : [];
+    if (top.length) {
+      const section = document.createElement("div"); section.className = "section";
+      const h = document.createElement("h3"); h.textContent = "Top failure types";
+      const bars = document.createElement("div"); bars.className = "bars";
+      const max = Math.max(...top.map((i) => i.count || 0), 1);
+      top.forEach((item) => {
+        const row = document.createElement("div"); row.className = "bar-row";
+        const label = document.createElement("span"); label.textContent = item.failure_type_id;
+        const track = document.createElement("div"); track.className = "bar-track";
+        const fill = document.createElement("i");
+        fill.style.width = `${Math.round(((item.count || 0) / max) * 100)}%`;
+        track.append(fill);
+        const count = document.createElement("b"); count.textContent = String(item.count);
+        row.append(label, track, count); bars.append(row);
+      });
+      section.append(h, bars); reportSummary.append(section);
     }
-    (report.top_failure_types || []).forEach((item) => {
-      lines.push(`Top: ${item.failure_type_id} × ${item.count}`);
-    });
-    (report.recurring_failure_types || []).forEach((item) => {
-      lines.push(
-        `Recurring: ${item.failure_type_id} × ${item.count}` +
-        `, trend ${item.trend}, last ${String(item.last_seen || "").slice(0, 10)}`);
-    });
+    const recurring = Array.isArray(report.recurring_failure_types)
+      ? report.recurring_failure_types : [];
+    if (recurring.length) {
+      const section = document.createElement("div"); section.className = "section";
+      const h = document.createElement("h3"); h.textContent = "Recurring failures";
+      section.append(h);
+      recurring.forEach((item) => {
+        const card = document.createElement("div"); card.className = "seen";
+        const title = document.createElement("h4");
+        title.textContent = `↻ ${item.failure_type_id} — ${item.count} times`;
+        const detail = document.createElement("p");
+        detail.textContent =
+          `trend ${item.trend} · first ${String(item.first_seen || "").slice(0, 10)}` +
+          ` · last ${String(item.last_seen || "").slice(0, 10)}` +
+          ". Fix steps are attached to each diagnosis.";
+        card.append(title, detail); section.append(card);
+      });
+      reportSummary.append(section);
+    }
     if (report.estimated_time_saved) {
-      lines.push(
+      const note = document.createElement("p"); note.className = "hint";
+      note.style.marginTop = "14px";
+      note.textContent =
         `Estimated time saved: ${report.estimated_time_saved.estimated_minutes_saved} minutes` +
-        " (estimate from owner-configured baseline; not measured)");
+        " (estimate from owner-configured baseline; not measured)";
+      reportSummary.append(note);
     }
-    lines.forEach((line) => {
-      const row = document.createElement("div");
-      row.className = "evidence";
-      row.textContent = line;
-      reportSummary.append(row);
-    });
   } catch (error) {
     setReportStatus(error.message || "Report could not be loaded.");
   }
@@ -351,9 +417,17 @@ if (githubListButton) githubListButton.addEventListener("click", async () => {
     runs.forEach((run, index) => {
       const row = document.createElement("button");
       row.type = "button";
-      row.className = "evidence";
-      row.style.setProperty("--i", String(Math.min(index, 8)));
-      row.textContent = `${String(run.created_at || "").slice(0, 16)} · ${run.workflow || "workflow"} · ${run.title || ""} · #${run.run_id}`;
+      row.className = "run";
+      const x = document.createElement("span"); x.className = "x"; x.textContent = "✕";
+      const main = document.createElement("span");
+      const bold = document.createElement("b");
+      bold.textContent = `${run.workflow || "workflow"} · run ${run.run_id}`;
+      const small = document.createElement("small");
+      small.textContent = `${String(run.created_at || "").slice(0, 10)} · ${run.title || ""} · failure`;
+      main.append(bold, small);
+      const go = document.createElement("span");
+      go.className = "go"; go.textContent = "Diagnose →";
+      row.append(x, main, go);
       row.addEventListener("click", () => diagnoseGithub(payload.repo, run.run_id));
       githubRuns.append(row);
     });
@@ -389,13 +463,7 @@ if (autoButton) autoButton.addEventListener("click", async () => {
       method: "POST",
       body: JSON.stringify({ target, environment: form.environment.value }),
     });
-    autoSources.replaceChildren();
-    (Array.isArray(payload.auto_sources) ? payload.auto_sources : []).forEach((entry) => {
-      const row = document.createElement("div");
-      row.className = "evidence";
-      row.textContent = `${entry.source}: ${entry.state} — ${entry.detail}`;
-      autoSources.append(row);
-    });
+    renderSourceCards(autoSources, payload.auto_sources);
     if (payload.message) { setAutoStatus(payload.message); return; }
     const decision = payload.deterministic || {};
     setAutoStatus(payload.auto_message ||
@@ -414,6 +482,13 @@ function render(payload) {
   const confidence = typeof decision.confidence === "number" ? decision.confidence : null;
 
   text("#incident-id", decision.analysis_id);
+  text("#header-analysis-id", decision.analysis_id);
+  const ft = (decision.fix_suggestion && decision.fix_suggestion.failure_type_id)
+    || decision.failure_type_id || null;
+  text("#failure-type", ft || "—");
+  text("#cause-sub", decision.status === "diagnosed"
+    ? `${ft ? ft + " · " : ""}Deterministic decision from the evidence below.`
+    : "Abstained honestly — the evidence was not enough to name a cause.");
   text("#footer-analysis-id", decision.analysis_id);
   text("#environment-badge", String(decision.environment || "—").toUpperCase());
   text("#root-cause", decision.root_cause ? humanize(decision.root_cause)
@@ -429,14 +504,7 @@ function render(payload) {
         (decision.reason_code ? ` (${decision.reason_code})` : "") +
         (decision.detail ? ` — ${decision.detail}` : ""));
       const box = document.querySelector("#abstention-sources");
-      box.replaceChildren();
-      (Array.isArray(payload.auto_sources) ? payload.auto_sources : [])
-        .forEach((entry) => {
-          const row = document.createElement("div");
-          row.className = "evidence";
-          row.textContent = `${entry.source}: ${entry.state} — ${entry.detail}`;
-          box.append(row);
-        });
+      renderSourceCards(box, payload.auto_sources);
       (Array.isArray(payload.auto_github_runs) ? payload.auto_github_runs : [])
         .forEach((run) => {
           const row = document.createElement("div");
@@ -449,6 +517,10 @@ function render(payload) {
   }
   text("#confidence-value", confidence === null ? "—" : confidence.toFixed(2));
   text("#severity", decision.severity ? String(decision.severity).toUpperCase() : "—");
+  const sevNode = document.querySelector("#severity");
+  if (sevNode) sevNode.className =
+    decision.severity === "high" ? "sev-high"
+    : decision.severity === "medium" ? "sev-medium" : "";
   text("#commit-sha", decision.commit_sha ? String(decision.commit_sha).slice(0, 12) : "—");
   text("#repository", decision.repository);
 
@@ -467,27 +539,26 @@ function render(payload) {
   const items = Array.isArray(decision.evidence) ? decision.evidence : [];
   if (items.length === 0) {
     const row = document.createElement("div");
-    row.className = "evidence evidence--empty";
+    row.className = "evidence--empty";
     row.textContent = "No evidence matched the classification rules in this input.";
     evidence.append(row);
   } else {
     items.forEach((item, index) => {
       const row = document.createElement("div");
-      row.className = "evidence";
+      row.className = "ev";
       row.style.animationDelay = `${index * 90}ms`;
-
-      const marker = document.createElement("span");
-      marker.className = "evidence__marker";
-      marker.textContent = "+";
-
-      const copy = document.createElement("div");
-      const source = document.createElement("strong");
-      source.textContent = SOURCE_LABELS[item.source] || item.source || "Evidence";
-      const reference = document.createElement("small");
-      reference.textContent = item.raw_reference || item.id;
-      copy.append(source, reference);
-
-      row.append(marker, copy);
+      const title = document.createElement("h4");
+      title.textContent = SOURCE_LABELS[item.source] || item.source || "Evidence";
+      row.append(title);
+      if (item.raw_reference) {
+        const code = document.createElement("code");
+        code.textContent = item.raw_reference;
+        row.append(code);
+      }
+      const meta = document.createElement("small");
+      meta.textContent = `Supporting observation · source: ${item.source || "—"}` +
+        (item.id ? ` · ${item.id}` : "");
+      row.append(meta);
       evidence.append(row);
     });
   }

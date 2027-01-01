@@ -46,7 +46,7 @@ def test_all_source_fields_have_path_and_upload():
 
 def test_sections_present():
     for text in (
-        "REAL INCIDENT INPUT",
+        "What failed?",
         "Before you run it",
         "Root cause decision",
         "What happened, and what to do",
@@ -92,7 +92,7 @@ def test_two_column_preview_layout():
     assert 'class="layout"' in HTML
     assert "New analysis" in HTML
     assert "engine decides" in HTML
-    assert "grid-template-columns:400px 1fr" in CSS
-    assert "timeline" in HTML
+    assert "grid-template-columns:minmax(0,5fr) minmax(0,7fr)" in CSS
+    assert "meta-grid" in HTML
     assert 'id="skeleton"' in HTML
     assert "sample" not in HTML.lower()

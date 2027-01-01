@@ -59,7 +59,7 @@ def test_ui_serves_real_analysis_form(web_server):
     with urllib.request.urlopen(f"{web_server}/") as response:
         body = response.read().decode("utf-8")
     assert response.status == 200
-    assert "REAL INCIDENT INPUT" in body
+    assert "Auto Analyze" in body
     assert "/api/analyze" in urllib.request.urlopen(f"{web_server}/app.js").read().decode("utf-8")
 
 
