@@ -40,7 +40,7 @@ The same inputs always produce the same result. Confidence is a
 The checkout is the installation; upgrading is `git pull`. Or use the
 published image, pinned by digest in production:
 
-    docker run --rm ghcr.io/momenlotfy/autorca:0.2.0 --version
+    docker run --rm ghcr.io/momenlotfy/autorca:0.3.0 --version
 
 ## First analysis: CLI
 

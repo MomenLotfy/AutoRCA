@@ -6,6 +6,48 @@ Versioning. The version lives in version.py only; see
 docs/RELEASING.md for the release process. Rules-config, JSON
 report schema and corpus schema are versioned separately.
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- FT004 import error and FT008 missing required input/secret
+  (GitHub Actions; the runner message does not distinguish a secret
+  from a plain input, and the diagnosis says so), from real lab and
+  Actions recordings.
+- test_output source with FT006 test failure: claims only that
+  tests failed, never why; collection and setup errors abstain.
+  FT006 diagnoses from test_output only, never from a CI log, so a
+  symptom cannot steal a deeper cause in the same source.
+- FT005 narrow Docker build failure: build-context and build-step
+  shapes only, abstaining when a more precise cause marker is
+  present. All FT001-FT015 are now implemented.
+- Cross-service bundle correlation (ADR 0018): explained_by only
+  with a declared dependency, host-named FT009 evidence, an
+  independently diagnosed upstream, correct ordering within 300
+  seconds, and exactly one candidate. Web bundle input is deferred.
+- GitHub CI auto-collect: autorca ci <run-id|url> fetches a failed
+  run's logs with the user's gh (read-only, no token read or
+  stored), redacts them, and analyzes immediately. A successful
+  run abstains; a missing run or unauthenticated gh fails clearly.
+- Complete documentation in docs/ (user guide, options reference,
+  scenarios, architecture, evidence and abstention, evaluation,
+  FAQ) and a professional English README, guarded by docs-contract
+  tests.
+- Professional two-column web UI with animations, same sections,
+  fields, endpoints and security posture; no external libraries,
+  confidence still a decimal rule weight.
+
+### Notes
+
+- Corpus at this release: 74 labeled incidents plus 2 recorded
+  cross-service bundles; rules-config-v12. False diagnosis remains
+  zero on the evaluation gate; confidence remains a rule weight,
+  not a measured probability.
+- Honest limitations: no independent test on real work failures
+  yet, GitLab/Jenkins templates have not run on real runners, and
+  AWS/metrics/database sources do not exist. The Docker image is
+  published to GHCR only when this release's tag is pushed.
+
 ## [0.2.0] - 2026-12-30
 
 First tagged release. Version 0.1.0 existed only as a hardcoded

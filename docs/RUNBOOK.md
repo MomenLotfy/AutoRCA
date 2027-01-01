@@ -1,6 +1,6 @@
 # AutoRCA Runbook
 
-Operating AutoRCA 0.2.0: install, configure, upgrade, roll back, and
+Operating AutoRCA 0.3.0: install, configure, upgrade, roll back, and
 troubleshoot. Every command here matches the code at this version;
 tests/test_docs_contract.py fails if the documented environment
 variables or flags drift from the code. Release process lives in
@@ -38,7 +38,7 @@ The image is published to GHCR on each release tag (vX.Y.Z) by
 the release (available once that release tag is pushed), or build
 locally:
 
-    docker pull ghcr.io/momenlotfy/autorca:0.2.0
+    docker pull ghcr.io/momenlotfy/autorca:0.3.0
 
     docker build -t autorca .
     docker run --rm --network none -v "$PWD:/data:ro" autorca analyze --k8s-pod pod.json
@@ -162,7 +162,7 @@ changed:
 Pin to a release instead of tracking main once tags exist:
 
     git fetch --tags
-    git checkout v0.2.0
+    git checkout v0.3.0
     bash install.sh
 
 Roll back the same way: check out the previous tag (or commit) and

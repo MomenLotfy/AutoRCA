@@ -3,7 +3,7 @@
 **Deterministic root-cause analysis for CI/CD and Kubernetes failures:
 the engine decides, the evidence justifies, and the LLM only explains.**
 
-Current version: **0.2.0** (single source: `version.py`).
+Current version: **0.3.0** (single source: `version.py`).
 Rules config: `rules-config-v12`. All failure types FT001–FT015 are
 implemented.
 
@@ -171,7 +171,7 @@ troubleshooting — is covered in [docs/RUNBOOK.md](docs/RUNBOOK.md).
 ### Docker
 
 ```bash
-docker run --rm ghcr.io/momenlotfy/autorca:0.2.0 --version
+docker run --rm ghcr.io/momenlotfy/autorca:0.3.0 --version
 ```
 
 The image is published to GHCR on each release tag
