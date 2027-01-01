@@ -35,6 +35,16 @@ def build_comment(report: dict) -> str:
             lines += ["", "**Fix suggestion (approve before applying):**"]
             lines += [f"{index}. {_inline(step)}"
                       for index, step in enumerate(steps, 1)]
+        memory = report.get("incident_memory") or {}
+        if memory.get("count"):
+            names = ", ".join(memory.get("matched_evidence_names") or [])
+            lines += ["",
+                      f"**Seen before:** {memory['count']} time(s) "
+                      f"(matched: {_inline(names)}; last "
+                      f"{_inline(str(memory.get('last_seen') or '')[:10])})"]
+            if memory.get("last_resolution"):
+                lines.append(
+                    f"**Last resolution:** {_inline(memory['last_resolution'])}")
     elif report.get("status") == "abstained":
         lines += [
             "**AutoRCA abstained:** the evidence was not sufficient to name a root cause.",

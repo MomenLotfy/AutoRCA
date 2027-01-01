@@ -10,6 +10,8 @@ variable the code does not have.
     autorca k8s <pod> [-n NAMESPACE]
     autorca drift --declared FILE (--actual FILE | --live) [options]
     autorca analyze [options]
+    autorca report [--days N]
+    autorca remember --resolution TEXT [--failure-type FTnnn]
 
 `k8s` collects pod JSON, events, and the previous container log via
 kubectl, then analyzes. If the previous log is unavailable, the
@@ -40,6 +42,16 @@ collector falls back to current logs and never treats the
 | --format {text,json} | Report format. JSON schema_version 1, additive fields. |
 | --llm | Generate and validate an LLM explanation; requires LLM variables. |
 | --suggest-fix | Include patch-like fix guidance with placeholder values only (single-incident and bundle reports); a human must approve before applying anything. Fix steps themselves appear in text/JSON, bundle, web and PR-comment reports whenever a diagnosis exists. |
+| --resolution TEXT | Resolution note stored with this diagnosed incident in opt-in incident memory (needs AUTORCA_MEMORY_DIR); redacted before storage. Single-incident analyze only. |
+
+## CLI: autorca remember
+
+    autorca remember --resolution TEXT [--failure-type FTnnn]
+
+Attaches a resolution note (redacted before storage) to the most
+recent incident recorded in opt-in incident memory, or to the most
+recent incident of the given failure type. Fails clearly when memory
+is off or nothing has been recorded yet.
 
 ## CLI: autorca drift
 
@@ -101,6 +113,7 @@ is enabled; otherwise 404 after auth.
 | AUTORCA_HISTORY_DIR | Opt-in redacted history directory; unset means off. |
 | AUTORCA_METRICS_DIR | Opt-in local diagnosis metrics directory (absolute); unset means off. One whitelisted record per analysis (CLI, web, ci/k8s collect; bundle = one aggregate): timestamp, duration, outcome, failure type, source kinds, environment only. Recording failure warns, never masks the result. |
 | AUTORCA_METRICS_BASELINE_MINUTES | Owner baseline minutes per diagnosis; enables the labeled time-saved estimate in reports. |
+| AUTORCA_MEMORY_DIR | Opt-in local incident memory directory (absolute); unset means off. One whitelisted fingerprint per diagnosed single-incident CLI analysis: timestamp, failure type, source kinds, environment, key evidence names only, plus an optional redacted owner resolution. A later diagnosis with the same failure type and an overlapping evidence name reports seen-before count and last resolution. Recording failure warns, never masks the result. |
 | AUTORCA_MAX_FILE_BYTES | Per-file read cap (ceiling 64 MiB). |
 | AUTORCA_RATE_LIMIT / AUTORCA_RATE_WINDOW_SECONDS | Web rate limit tuning. |
 | AUTORCA_LLM_API_KEY / AUTORCA_LLM_MODEL / AUTORCA_LLM_BASE_URL | Optional LLM explanation endpoint. All three configure it; the LLM only explains. |

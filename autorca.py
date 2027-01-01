@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 FILE_FLAGS = ("--traceback", "--docker-log", "--docker-events", "--kernel-log",
               "--k8s-pod", "--k8s-events", "--ci-log")
-USAGE = "usage: autorca {k8s <pod> [-n NAMESPACE] | ci <run-id|run-url> [--repo owner/name] | drift --declared FILE (--actual FILE | --live) [options] | analyze [options] | report [--days N]}  (add --help for options)"
+USAGE = "usage: autorca {k8s <pod> [-n NAMESPACE] | ci <run-id|run-url> [--repo owner/name] | drift --declared FILE (--actual FILE | --live) [options] | analyze [options] | report [--days N] | remember --resolution TEXT}  (add --help for options)"
 
 
 def analyze_argv(args: list) -> list:
@@ -53,7 +53,7 @@ def run(argv=None) -> int:
     if argv[:1] == ["--version"]:
         from cli.main import main
         return main(["--version"])
-    if argv[:1] == ["report"]:
+    if argv[:1] in (["report"], ["remember"]):
         from cli.main import main
         return main(argv)
     if argv[:1] == ["analyze"]:

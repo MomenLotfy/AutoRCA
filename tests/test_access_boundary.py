@@ -52,6 +52,7 @@ ALLOWED_FILES = {
     "web_app.py": "os.open على ملف التوكن فقط (5B); metrics via reporting.metrics.record_analysis only, no file access of its own (metrics wave 2)",
     "web/history.py": "opt-in redacted investigation history store only (Wave 4c): append/read/prune its own JSONL under AUTORCA_HISTORY_DIR, 0600",
     "reporting/metrics.py": "opt-in local diagnosis metrics only: append/read its own whitelisted JSONL under AUTORCA_METRICS_DIR, 0600; no raw evidence, paths or secrets",
+    "reporting/incident_memory.py": "opt-in local incident memory only: append/read its own whitelisted fingerprint JSONL under AUTORCA_MEMORY_DIR, 0600; key evidence names and redacted owner resolution only, no raw evidence, paths or secrets",
     "pipeline.py": "قراءة ملفات الإعداد الثابتة — ممنوع يتغير (§5.2)",
     "real_scenarios.py": "سجل السيناريوهات: subprocess لتشغيل تطبيقات الاختبار",
     "lab/perf_measure.py": "owner-run performance measurement only (Wave 5b): reads corpus/repo, writes temp files only, no network/LLM",
