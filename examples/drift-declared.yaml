@@ -1,0 +1,46 @@
+# SAMPLE declared config for `autorca drift` -- illustrative only,
+# not a real workload. Pair with examples/drift-actual.yaml:
+#   autorca drift --declared examples/drift-declared.yaml \
+#       --actual examples/drift-actual.yaml --actual-includes-objects \
+#       --fail-on-drift
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: production
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/web:1.4.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: web-secrets
+                  key: database-url
+            - name: LOG_LEVEL
+              value: info
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: production
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
