@@ -127,3 +127,12 @@ never a measurement.
     autorca ci <run-id|run-url> [--repo owner/name] [--out DIR] [--format text|json]
 
 Both collect read-only evidence (kubectl get/logs, gh run view) into a temporary directory, redact it, and analyze it immediately. --out keeps the evidence files. A successful CI run abstains with exit code 2; a missing run or missing/unauthenticated gh fails clearly with exit code 1. AutoRCA never reads or stores your GitHub token; gh keeps its own login.
+
+## Pre-deploy drift check
+
+Before a deploy, compare what you declared with what is running:
+
+    autorca drift --declared deployment.yaml --live -n production --fail-on-drift
+    autorca drift --declared compose.yaml --actual docker-inspect.json
+
+It checks image tag, replicas, container and Service ports, env names, Secret/ConfigMap references, and resource limits/requests — read-only, and env/secret values are never read (names and key names only). Each finding shows the declared and actual values as evidence with an evidence weight (a rule weight, not a probability). A check that cannot be verified from the evidence given is listed as unverified and the run abstains (exit 2) rather than claiming a match; with --fail-on-drift, medium or high drift exits 1 so CI can gate on it. The full contract, snapshot mode, and honest scope limits are in DRIFT.md.

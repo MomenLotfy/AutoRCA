@@ -6,6 +6,22 @@ Versioning. The version lives in version.py only; see
 docs/RELEASING.md for the release process. Rules-config, JSON
 report schema and corpus schema are versioned separately.
 
+## [Unreleased]
+
+### Added
+
+- Pre-deploy drift detection: `autorca drift` compares declared
+  config (Kubernetes manifests or compose) with actual runtime
+  state (saved snapshot, docker inspect output, or read-only
+  live `kubectl get`) and reports deterministic findings with
+  evidence: image tag, replicas, container/Service ports, env
+  names, Secret/ConfigMap references, and resource
+  limits/requests. Env and secret values are never read (names
+  and key names only; live Secret/ConfigMap existence is probed
+  with `-o name`). Unverifiable checks abstain instead of
+  silently matching; `--fail-on-drift` gates CI on medium/high
+  drift. Diagnosis rules, corpus, and baseline are untouched.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

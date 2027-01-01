@@ -8,6 +8,7 @@ variable the code does not have.
 
     autorca --version        print "autorca 0.3.0"
     autorca k8s <pod> [-n NAMESPACE]
+    autorca drift --declared FILE (--actual FILE | --live) [options]
     autorca analyze [options]
 
 `k8s` collects pod JSON, events, and the previous container log via
@@ -39,6 +40,31 @@ collector falls back to current logs and never treats the
 | --format {text,json} | Report format. JSON schema_version 1, additive fields. |
 | --llm | Generate and validate an LLM explanation; requires LLM variables. |
 | --suggest-fix | Include patch-like fix guidance with placeholder values only (single-incident and bundle reports); a human must approve before applying anything. Fix steps themselves appear in text/JSON, bundle, web and PR-comment reports whenever a diagnosis exists. |
+
+## CLI: autorca drift
+
+Pre-deploy drift: declared config vs actual runtime state,
+read-only, env/secret names only (values are never read). See
+DRIFT.md for the full contract.
+
+| Flag | Meaning |
+|---|---|
+| --declared FILE | Declared k8s manifests or compose YAML. Repeatable, required. |
+| --actual FILE | Actual snapshot: kubectl get output, compose YAML, or docker inspect JSON. Repeatable. |
+| --live | Read actual state with kubectl get (read-only); Secret/ConfigMap existence via -o name only. |
+| -n / --namespace NAME | Namespace for --live (default default). |
+| --context NAME | kubectl context for --live. |
+| --env-names FILE | Required env names, one per line; values after = are discarded unread. |
+| --actual-includes-objects | Assert the --actual snapshot holds the full Secret/ConfigMap inventory, so absence is proven missing. |
+| --allow-root PATH | Directory the tool may read from. Repeatable; defaults to the given files' directories. |
+| --max-file-bytes N | Largest file read (default 8 MiB; hard ceiling 64 MiB). |
+| --format {text,json} | Report format. |
+| --fail-on-drift | CI gate: exit 1 on medium/high drift; low findings only report. |
+
+Drift exit codes: 0 no drift (or drift reported without
+--fail-on-drift), 1 gated drift or operational failure (the
+printed status distinguishes them), 2 abstained (insufficient
+evidence), 64 usage error.
 
 ## Exit codes
 

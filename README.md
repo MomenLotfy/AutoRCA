@@ -117,6 +117,26 @@ Every flag is explained in
 platform, `64` usage error — so a pipeline can fail, warn, or continue
 based on the verdict.
 
+### Pre-deploy drift check
+
+Before deploying, compare the declared config with what is
+actually running — image tag, replicas, ports, env names,
+Secret/ConfigMap references, resource limits — read-only, and
+without ever reading env or secret values (names only):
+
+```bash
+autorca drift --declared deployment.yaml --live -n production --fail-on-drift
+autorca drift --declared compose.yaml --actual docker-inspect.json --format json
+```
+
+Findings carry evidence and an evidence weight (a rule weight,
+not a probability). Checks that cannot be verified from the
+evidence given are listed as unverified and abstain (exit 2)
+instead of silently matching; `--fail-on-drift` makes medium
+or high drift fail a CI gate (exit 1). Full contract and scope
+limits: [docs/DRIFT.md](docs/DRIFT.md). Sample pair:
+`examples/drift-declared.yaml` vs `examples/drift-actual.yaml`.
+
 ### Example
 
 Real recorded incident from the evaluation corpus (a Node pod that
@@ -259,6 +279,8 @@ Start at [docs/README.md](docs/README.md):
 
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — what it does, who it
   helps, first analysis in each interface.
+- [docs/DRIFT.md](docs/DRIFT.md) — pre-deploy drift detection:
+  declared vs actual, evidence and abstention rules, CI gate.
 - [docs/OPTIONS_REFERENCE.md](docs/OPTIONS_REFERENCE.md) — every CLI
   flag, web field, environment variable, Action input/output, and
   exit code.
