@@ -219,6 +219,20 @@ def suggest_fix(result, *, include_patch: bool = False) -> Optional[dict]:
     return suggestion
 
 
+def generic_fix_steps(failure_type_id):
+    """Evidence-free fix steps for a failure type, or [] if unknown.
+
+    Used by recurrence tracking, where no single incident's evidence
+    is available: steps carry no names, paths or values from any
+    record, only the generic guidance for the type.
+    """
+    built = _steps(failure_type_id, {})
+    if built is None:
+        return []
+    steps, _patch = built
+    return [redact_text(step) for step in steps]
+
+
 def add_bundle_fix_suggestions(report, results, *, include_patch=False):
     """Add per-service fix suggestions to a bundle report, in place.
 

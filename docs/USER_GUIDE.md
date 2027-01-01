@@ -116,7 +116,13 @@ code, or HTTP status. Unset means off: no file, no behavior change.
     autorca report [--days N] [--format text|json|markdown]
 
 The report shows counts, diagnosis and abstention rates, median
-duration, and top failure types. Estimated time saved appears only
+duration, and top failure types. It also tracks recurrence: a
+failure type diagnosed at least twice in the window is listed
+with its count, share of diagnoses, first/last seen, a trend
+(occurrences in the first vs second half of the window:
+increasing, stable or decreasing) and the generic fix steps for
+that type. Zero or one occurrence makes no recurrence claim,
+and only the whitelisted metrics fields are used. Estimated time saved appears only
 when you configure a baseline with --baseline-minutes N or
 AUTORCA_METRICS_BASELINE_MINUTES, and is always labeled an estimate,
 never a measurement.
