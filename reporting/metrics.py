@@ -1,7 +1,8 @@
 """Opt-in local diagnosis metrics and aggregate report.
 
 Off unless AUTORCA_METRICS_DIR names an absolute directory. One JSONL
-record per CLI analysis: timestamp, duration, outcome, failure type id,
+record per analysis (CLI, web, ci/k8s collect via the CLI; a bundle
+records one aggregate): timestamp, duration, outcome, failure type id,
 source kinds, environment. Never raw evidence, paths, repo names,
 secrets, or LLM output; every field is whitelisted and validated here,
 so a caller cannot smuggle content into the store.

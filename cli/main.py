@@ -301,13 +301,25 @@ def run_analyze(args: argparse.Namespace) -> int:
                     rules_config_path=DEFAULT_RULES_CONFIG,
                     taxonomy_path=DEFAULT_TAXONOMY,
                 )
-                results = {
-                    name: pipeline.run(
-                        PipelineInput(analysis_id=f"AR{_timestamp_id()}-{name}",
-                                      sources=svc.sources), deadline=deadline)
-                    for name, svc in bundle.services.items()
-                }
-                report = correlate_bundle(bundle, results)
+                started = time.perf_counter()
+                try:
+                    results = {
+                        name: pipeline.run(
+                            PipelineInput(
+                                analysis_id=f"AR{_timestamp_id()}-{name}",
+                                sources=svc.sources),
+                            deadline=deadline)
+                        for name, svc in bundle.services.items()
+                    }
+                    report = correlate_bundle(bundle, results)
+                except Exception:
+                    _record_bundle_metrics(
+                        args, bundle, None,
+                        (time.perf_counter() - started) * 1000)
+                    raise
+                _record_bundle_metrics(
+                    args, bundle, report,
+                    (time.perf_counter() - started) * 1000)
                 report["timestamp_assumption"] = (
                     "failure_at values share one cluster/clock domain")
                 if args.format == "json":
@@ -433,20 +445,62 @@ def run_analyze(args: argparse.Namespace) -> int:
         finally:
             os.close(repo_dir.fd)
 
-def _record_metrics(args, result, sources, duration_ms) -> None:
+def _try_record_metrics(outcome, failure_type_id, source_kinds,
+                        environment, duration_ms) -> None:
     """Opt-in metrics; a metrics failure never masks the diagnosis."""
-    from reporting.metrics import MetricsError, outcome_for_status, record_analysis
+    from reporting.metrics import MetricsError, record_analysis
     try:
         record_analysis(
-            outcome=outcome_for_status(result.decision.status),
+            outcome=outcome,
             duration_ms=duration_ms,
-            failure_type_id=(result.selected.failure_type_id
-                             if result.selected else None),
-            source_kinds=list(sources),
-            environment=args.environment,
+            failure_type_id=failure_type_id,
+            source_kinds=source_kinds,
+            environment=environment,
         )
-    except MetricsError as e:
+    except MetricsError as e:  # messages are path-free by construction
         _print_error(f"[warning] metrics not recorded: {e}")
+    except Exception as e:  # noqa: BLE001 - diagnosis/exit code must survive
+        _print_error(
+            f"[warning] metrics not recorded ({type(e).__name__})")
+
+
+def _record_metrics(args, result, sources, duration_ms) -> None:
+    from reporting.metrics import outcome_for_status
+    _try_record_metrics(
+        outcome=outcome_for_status(result.decision.status),
+        failure_type_id=(result.selected.failure_type_id
+                         if result.selected else None),
+        source_kinds=list(sources),
+        environment=args.environment,
+        duration_ms=duration_ms,
+    )
+
+
+def _record_bundle_metrics(args, bundle, report, duration_ms) -> None:
+    """One aggregate record per bundle invocation (metrics wave 2).
+
+    A bundle is one incident: per-service records would inflate the
+    report by bundle size, and service names are never stored anyway.
+    Outcome mirrors the exit code (root cause = diagnosed, else
+    abstained); report=None means the analysis raised: failed.
+    """
+    kinds = {"bundle"}
+    for svc in bundle.services.values():
+        kinds.update(svc.sources)
+    root = report.get("root_cause") if report else None
+    if report is None:
+        outcome, failure_type_id = "failed", None
+    elif root:
+        outcome, failure_type_id = "diagnosed", root.get("failure_type")
+    else:
+        outcome, failure_type_id = "abstained", None
+    _try_record_metrics(
+        outcome=outcome,
+        failure_type_id=failure_type_id,
+        source_kinds=sorted(kinds),
+        environment=args.environment,
+        duration_ms=duration_ms,
+    )
 
 
 def run_report(args: argparse.Namespace) -> int:

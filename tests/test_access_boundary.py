@@ -48,7 +48,7 @@ ALLOWED_FILES = {
     "integrations/pr_comment.py": "opt-in PR diagnosis comment only: gh api list/create/update of its own marked comment; token stays in gh environment, never read or stored",
     "llm/openai_client.py": "عميل الموديل (مسموح في المواصفات)",
     "collectors/git_collector.py": "subprocess لتشغيل git (5D)",
-    "web_app.py": "os.open على ملف التوكن فقط (5B)",
+    "web_app.py": "os.open على ملف التوكن فقط (5B); metrics via reporting.metrics.record_analysis only, no file access of its own (metrics wave 2)",
     "web/history.py": "opt-in redacted investigation history store only (Wave 4c): append/read/prune its own JSONL under AUTORCA_HISTORY_DIR, 0600",
     "reporting/metrics.py": "opt-in local diagnosis metrics only: append/read its own whitelisted JSONL under AUTORCA_METRICS_DIR, 0600; no raw evidence, paths or secrets",
     "pipeline.py": "قراءة ملفات الإعداد الثابتة — ممنوع يتغير (§5.2)",

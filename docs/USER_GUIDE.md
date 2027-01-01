@@ -98,9 +98,15 @@ deterministic guidance. See OPTIONS_REFERENCE for the variables.
 ## Diagnosis metrics and reports
 
 Opt-in and local only. Set AUTORCA_METRICS_DIR to an absolute
-directory and each CLI analysis records one whitelisted line:
-timestamp, duration, outcome (diagnosed, abstained, failed), failure
-type, source kinds, environment. No evidence, paths, or secrets.
+directory and each analysis records one whitelisted line: timestamp,
+duration, outcome (diagnosed, abstained, failed), failure type, source
+kinds, environment. No evidence, paths, repo names, or secrets. This
+covers CLI, web, and `autorca ci` / `autorca k8s` collection (through
+the CLI, exactly once); a cross-service bundle records one aggregate
+line per invocation. Commands that never reach analysis (validation
+refusals, collection failures, a successful CI run) record nothing,
+and a metrics failure only warns: it never changes a diagnosis, exit
+code, or HTTP status. Unset means off: no file, no behavior change.
 
     autorca report [--days N] [--format text|json|markdown]
 

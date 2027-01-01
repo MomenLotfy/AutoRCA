@@ -778,6 +778,34 @@ def _record_history(settings, result: dict, payload: dict, uploads) -> dict:
     return {"enabled": True, "stored": True, "id": record_id}
 
 
+def _record_metrics(result, sources, environment, duration_ms) -> None:
+    """Opt-in metrics (metrics wave 2); failure warns, never masks.
+
+    Whitelist only, enforced in reporting.metrics: outcome, FT id,
+    source kinds (engine names, never paths/content), environment.
+    The request environment is already validated against the whitelist
+    in _analyze_incident; anything else falls back to "local" here.
+    result=None means the pipeline raised: outcome "failed".
+    """
+    from reporting.metrics import ENVIRONMENTS, outcome_for_status, record_analysis
+
+    try:
+        record_analysis(
+            outcome=(outcome_for_status(result.decision.status)
+                     if result is not None else "failed"),
+            duration_ms=duration_ms,
+            failure_type_id=(result.selected.failure_type_id
+                             if result is not None and result.selected
+                             else None),
+            source_kinds=list(sources),
+            environment=(environment if environment in ENVIRONMENTS
+                         else "local"),
+        )
+    except Exception as exc:  # noqa: BLE001 - diagnosis must survive metrics
+        # Type only: an exception message could carry a path.
+        LOG.warning("metrics not recorded type=%s", type(exc).__name__)
+
+
 def _analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
@@ -925,9 +953,20 @@ def _analyze_authorized(
             branch = "unknown"
 
     pipeline = AnalysisPipeline.from_config_files(RULES_CONFIG, TAXONOMY)
-    result = pipeline.run(
-        PipelineInput(analysis_id=_analysis_id(), sources=sources), deadline=deadline
-    )
+    started = time.perf_counter()
+    try:
+        result = pipeline.run(
+            PipelineInput(analysis_id=_analysis_id(), sources=sources),
+            deadline=deadline,
+        )
+    except Exception:
+        _record_metrics(None, sources, environment,
+                        (time.perf_counter() - started) * 1000)
+        raise
+    # Before the LLM step, mirroring the CLI hook: an LLM failure still
+    # counts as the deterministic outcome.
+    _record_metrics(result, sources, environment,
+                    (time.perf_counter() - started) * 1000)
     selected = result.selected
     deterministic = {
         "analysis_id": result.analysis_id,
