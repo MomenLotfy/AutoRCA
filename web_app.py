@@ -63,6 +63,7 @@ from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
 from llm.openai_client import LLMOutputError
 from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_structure, redact_text
+from reporting.fix_suggestion import suggest_fix
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
 from validation.final_rca_validator import FinalRCAValidationError
 from version import __version__
@@ -987,6 +988,9 @@ def _analyze_authorized(
             if selected
             else None
         ),
+        # Deterministic fix steps (no patch guidance on the web path);
+        # None on abstention. Approval required, never auto-applied.
+        "fix_suggestion": suggest_fix(result),
         "evidence": result.evidence_list,
         "status": result.decision.status,
         "reason_code": result.decision.reason_code,

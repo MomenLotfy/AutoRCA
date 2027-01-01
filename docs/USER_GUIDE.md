@@ -30,6 +30,11 @@ The same inputs always produce the same result. Confidence is a
 - **Cross-service incidents**: a bundle can prove "the caller failed
   because the declared upstream was already down" - or abstain from
   causation when ordering, identity, or timing is unproven.
+- **Fix suggestions**: every diagnosed report (CLI text/JSON, bundle
+  per service, web, PR comment) carries deterministic, evidence-
+  specific fix steps with `approval_required` set; AutoRCA never
+  applies a fix. Patch-like guidance with placeholder values only
+  appears with `--suggest-fix`. An abstention gets no suggestion.
 
 ## Install
 

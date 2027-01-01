@@ -47,6 +47,7 @@ from collectors.git_collector import (
 from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
+from reporting.fix_suggestion import add_bundle_fix_suggestions
 from reporting.incident_report_renderer import IncidentReportRenderer
 from reporting.json_report import build_json_report
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
@@ -324,6 +325,8 @@ def run_analyze(args: argparse.Namespace) -> int:
                     (time.perf_counter() - started) * 1000)
                 report["timestamp_assumption"] = (
                     "failure_at values share one cluster/clock domain")
+                add_bundle_fix_suggestions(
+                    report, results, include_patch=args.suggest_fix)
                 if args.format == "json":
                     print(json.dumps(report, ensure_ascii=False, indent=2))
                 else:
@@ -335,6 +338,20 @@ def run_analyze(args: argparse.Namespace) -> int:
                     if report["root_cause"]:
                         print(f"Root cause: {report['root_cause']['service']} "
                               f"{report['root_cause']['label']}")
+                    for name, svc in report["services"].items():
+                        suggestion = svc.get("fix_suggestion")
+                        if not suggestion:
+                            continue
+                        print(f"Fix suggestion for {name} "
+                              "(approve before applying):")
+                        for index, step in enumerate(suggestion["steps"], 1):
+                            print(f"  {index}. {step}")
+                        if suggestion.get("patch_guidance"):
+                            print("  Patch-like guidance "
+                                  "(placeholder values only):")
+                            for line in suggestion["patch_guidance"].splitlines():
+                                print(f"    {line}")
+                        print(f"  {suggestion['note']}")
                 return 0 if report["root_cause"] else 2
 
             try:

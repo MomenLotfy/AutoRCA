@@ -217,3 +217,23 @@ def suggest_fix(result, *, include_patch: bool = False) -> Optional[dict]:
     if include_patch and patch:
         suggestion["patch_guidance"] = redact_text(patch)
     return suggestion
+
+
+def add_bundle_fix_suggestions(report, results, *, include_patch=False):
+    """Add per-service fix suggestions to a bundle report, in place.
+
+    Presentation only: correlation verdicts and the root cause are
+    untouched. A diagnosed service gets its own suggestion; an
+    abstained/failed one gets None. The root cause (when causation
+    was proven) carries the upstream service suggestion. Patch-like
+    guidance only with include_patch (CLI --suggest-fix).
+    """
+    services = report.get("services") or {}
+    for name, service in services.items():
+        service["fix_suggestion"] = suggest_fix(
+            (results or {}).get(name), include_patch=include_patch)
+    root = report.get("root_cause")
+    if root:
+        root["fix_suggestion"] = (
+            services.get(root.get("service")) or {}).get("fix_suggestion")
+    return report
