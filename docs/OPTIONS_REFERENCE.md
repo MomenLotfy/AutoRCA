@@ -38,6 +38,7 @@ collector falls back to current logs and never treats the
 | --no-diff | Skip collecting a git diff entirely. |
 | --format {text,json} | Report format. JSON schema_version 1, additive fields. |
 | --llm | Generate and validate an LLM explanation; requires LLM variables. |
+| --suggest-fix | Include patch-like fix guidance with placeholder values only (single-incident and bundle reports); a human must approve before applying anything. Fix steps themselves appear in text/JSON, bundle, web and PR-comment reports whenever a diagnosis exists. |
 
 ## Exit codes
 

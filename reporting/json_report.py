@@ -8,12 +8,14 @@ any existing field, so existing consumers keep working.
 from __future__ import annotations
 
 from redaction import redact_text
+from reporting.fix_suggestion import suggest_fix
 from reporting.missing_evidence import missing_evidence, next_steps
 
 SCHEMA_VERSION = 1
 
 
-def build_json_report(result, confidence, taxonomy, fix_hints) -> dict:
+def build_json_report(result, confidence, taxonomy, fix_hints,
+                      suggest_fix_patch=False) -> dict:
     decision, selected = result.decision, result.selected
     lines = {o.id: o.location.line for o in result.observations}
     root_cause = None
@@ -64,5 +66,6 @@ def build_json_report(result, confidence, taxonomy, fix_hints) -> dict:
         "contradicting_evidence": contradicting,
         "missing_evidence": missing_evidence(result),
         "next_steps": [redact_text(step) for step in next_steps(result, fix_hints)],
+        "fix_suggestion": suggest_fix(result, include_patch=suggest_fix_patch),
         "extraction": [dict(item) for item in result.extraction],
     }

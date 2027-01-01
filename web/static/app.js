@@ -294,6 +294,21 @@ function render(payload) {
     });
   }
 
+  const suggestion = decision.fix_suggestion || null;
+  const fixBlock = document.querySelector("#fix-suggestion-block");
+  if (fixBlock) {
+    const steps = suggestion && Array.isArray(suggestion.steps) ? suggestion.steps : [];
+    fixBlock.hidden = steps.length === 0;
+    const list = document.querySelector("#fix-suggestion-steps");
+    list.replaceChildren();
+    steps.forEach((step) => {
+      const item = document.createElement("li");
+      item.textContent = step;
+      list.append(item);
+    });
+    text("#fix-suggestion-note", suggestion ? suggestion.note : "");
+  }
+
   const aiContent = document.querySelector("#ai-content");
   const aiUnavailable = document.querySelector("#ai-unavailable");
   const hasExplanation = Boolean(explanation && explanation.explanation);

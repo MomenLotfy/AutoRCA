@@ -47,6 +47,7 @@ from collectors.git_collector import (
 from pipeline import AnalysisPipeline, PipelineInput
 from redaction import install_log_filter, redact_text
 from rca_request.rca_request_builder import RCARequestBuilder, RepositoryContext
+from reporting.fix_suggestion import add_bundle_fix_suggestions
 from reporting.incident_report_renderer import IncidentReportRenderer
 from reporting.json_report import build_json_report
 from llm import LLMAnalysisService, LLMClientError, OpenAICompatibleLLMClient
@@ -141,6 +142,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--full-name", default=None, help="Repository full name, e.g. org/repo.")
     analyze.add_argument("--no-diff", action="store_true", help="Skip collecting a git diff entirely.")
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
+    analyze.add_argument("--suggest-fix", action="store_true",
+                         help="Include patch-like fix guidance with placeholder values only; never applied automatically.")
     report = subparsers.add_parser(
         "report", help="Aggregate opt-in diagnosis metrics.")
     report.add_argument("--days", type=int, default=None,
@@ -322,6 +325,8 @@ def run_analyze(args: argparse.Namespace) -> int:
                     (time.perf_counter() - started) * 1000)
                 report["timestamp_assumption"] = (
                     "failure_at values share one cluster/clock domain")
+                add_bundle_fix_suggestions(
+                    report, results, include_patch=args.suggest_fix)
                 if args.format == "json":
                     print(json.dumps(report, ensure_ascii=False, indent=2))
                 else:
@@ -333,6 +338,20 @@ def run_analyze(args: argparse.Namespace) -> int:
                     if report["root_cause"]:
                         print(f"Root cause: {report['root_cause']['service']} "
                               f"{report['root_cause']['label']}")
+                    for name, svc in report["services"].items():
+                        suggestion = svc.get("fix_suggestion")
+                        if not suggestion:
+                            continue
+                        print(f"Fix suggestion for {name} "
+                              "(approve before applying):")
+                        for index, step in enumerate(suggestion["steps"], 1):
+                            print(f"  {index}. {step}")
+                        if suggestion.get("patch_guidance"):
+                            print("  Patch-like guidance "
+                                  "(placeholder values only):")
+                            for line in suggestion["patch_guidance"].splitlines():
+                                print(f"    {line}")
+                        print(f"  {suggestion['note']}")
                 return 0 if report["root_cause"] else 2
 
             try:
@@ -427,7 +446,8 @@ def run_analyze(args: argparse.Namespace) -> int:
 
             if args.format == "json":
                 document = build_json_report(
-                    result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints
+                    result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints,
+                    suggest_fix_patch=args.suggest_fix,
                 )
                 print(json.dumps(document, ensure_ascii=False, indent=2))
                 return result.decision.exit_code
@@ -437,7 +457,8 @@ def run_analyze(args: argparse.Namespace) -> int:
             if result.selected:
                 severity = pipeline._taxonomy_index[result.selected.failure_type_id]["default_severity"]
             report = renderer.render(
-                result, commit_sha=commit_sha, confidence=confidence, severity=severity
+                result, commit_sha=commit_sha, confidence=confidence, severity=severity,
+                suggest_fix_patch=args.suggest_fix,
             )
 
             print(report)

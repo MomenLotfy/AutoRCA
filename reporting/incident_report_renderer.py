@@ -17,6 +17,7 @@ from typing import Dict, List, Optional
 from engine.rule_engine import Hypothesis
 from pipeline import PipelineResult
 from redaction import redact_text
+from reporting.fix_suggestion import suggest_fix
 from reporting.missing_evidence import SUFFICIENCY_TEXT, missing_evidence, next_steps
 
 _SOURCE_LABELS = {
@@ -77,6 +78,7 @@ class IncidentReportRenderer:
         commit_sha: Optional[str] = None,
         confidence: Optional[float] = None,
         severity: Optional[str] = None,
+        suggest_fix_patch: bool = False,
     ) -> str:
         if result.selected is None:
             body = self._render_no_root_cause(result)
@@ -86,6 +88,7 @@ class IncidentReportRenderer:
                 commit_sha=commit_sha,
                 confidence=confidence,
                 severity=severity,
+                suggest_fix_patch=suggest_fix_patch,
             )
         extraction = self._render_extraction(result)
         return redact_text(f"{body}\n\n{extraction}" if extraction else body)
@@ -203,6 +206,7 @@ class IncidentReportRenderer:
         commit_sha: Optional[str],
         confidence: Optional[float],
         severity: Optional[str] = None,
+        suggest_fix_patch: bool = False,
     ) -> str:
         selected: Hypothesis = result.selected
         evidence_by_id = {e["id"]: e for e in result.evidence_list}
@@ -254,6 +258,16 @@ class IncidentReportRenderer:
         )
         if commit_sha and uses_diff:
             lines += ["", "Related Change:", f"  commit {commit_sha}"]
+
+        suggestion = suggest_fix(result, include_patch=suggest_fix_patch)
+        if suggestion:
+            lines += ["", "Fix Suggestion (approve before applying):"]
+            for index, step in enumerate(suggestion["steps"], 1):
+                lines.append(f"  {index}. {step}")
+            if suggestion.get("patch_guidance"):
+                lines += ["", "  Patch-like guidance (placeholder values only):"]
+                lines += [f"    {line}" for line in suggestion["patch_guidance"].splitlines()]
+            lines.append(f"  {suggestion['note']}")
 
         lines += ["", "Next Step:"]
         for step in next_steps(result, self._fix_hints):
