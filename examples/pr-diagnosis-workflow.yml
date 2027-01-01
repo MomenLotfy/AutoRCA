@@ -21,7 +21,7 @@ jobs:
         continue-on-error: true
       - name: AutoRCA diagnosis comment
         if: steps.tests.outcome == 'failure'
-        uses: MomenLotfy/AutoRCA@v0.3.0
+        uses: MomenLotfy/AutoRCA@v0.4.0
         with:
           ci-log: test-output.txt
           comment-on-pr: "true"

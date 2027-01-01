@@ -6,7 +6,7 @@ justifies, and the LLM (optional) only explains. When evidence is
 insufficient, AutoRCA abstains instead of guessing: a wrong diagnosis
 is worse than no diagnosis.
 
-Current version: 0.3.0. Rules config: rules-config-v12.
+Current version: 0.4.0. Rules config: rules-config-v12.
 Corpus: 74 recorded/hand-shaped incidents. All failure types
 FT001-FT015 are implemented.
 
