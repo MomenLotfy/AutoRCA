@@ -236,6 +236,74 @@ form.querySelectorAll('input[type="file"]').forEach((input) => {
 if (historyRefresh) {
   historyRefresh.addEventListener("click", () => loadHistory());
 }
+
+const reportSummary = document.querySelector("#report-summary");
+const reportStatus = document.querySelector("#report-status");
+const reportRefresh = document.querySelector("#report-refresh");
+
+function setReportStatus(message) {
+  if (!reportStatus) return;
+  reportStatus.hidden = !message;
+  reportStatus.textContent = message || "";
+}
+
+async function loadReport() {
+  if (!reportSummary) return;
+  const headers = {};
+  const effective = currentToken();
+  if (effective) headers["X-AutoRCA-Token"] = effective;
+  try {
+    const response = await fetch("/api/report", { headers });
+    if (response.status === 404) {
+      reportSummary.replaceChildren();
+      setReportStatus("Diagnosis metrics are not enabled on this server.");
+      return;
+    }
+    if (!response.ok) throw new Error("Report could not be loaded.");
+    const payload = await response.json();
+    const report = payload.report || {};
+    setReportStatus("");
+    reportSummary.replaceChildren();
+    const lines = [
+      `Analyses: ${report.total_analyses ?? 0}`,
+      `Diagnosed: ${report.diagnosed ?? 0}` +
+        (report.diagnosis_rate != null
+          ? ` (${(report.diagnosis_rate * 100).toFixed(1)}%)` : ""),
+      `Abstained: ${report.abstained ?? 0}` +
+        (report.abstention_rate != null
+          ? ` (${(report.abstention_rate * 100).toFixed(1)}%)` : ""),
+      `Failed: ${report.failed ?? 0}`,
+    ];
+    if (report.median_duration_ms != null) {
+      lines.push(`Median duration: ${report.median_duration_ms} ms`);
+    }
+    (report.top_failure_types || []).forEach((item) => {
+      lines.push(`Top: ${item.failure_type_id} × ${item.count}`);
+    });
+    (report.recurring_failure_types || []).forEach((item) => {
+      lines.push(
+        `Recurring: ${item.failure_type_id} × ${item.count}` +
+        `, trend ${item.trend}, last ${String(item.last_seen || "").slice(0, 10)}`);
+    });
+    if (report.estimated_time_saved) {
+      lines.push(
+        `Estimated time saved: ${report.estimated_time_saved.estimated_minutes_saved} minutes` +
+        " (estimate from owner-configured baseline; not measured)");
+    }
+    lines.forEach((line) => {
+      const row = document.createElement("div");
+      row.className = "evidence";
+      row.textContent = line;
+      reportSummary.append(row);
+    });
+  } catch (error) {
+    setReportStatus(error.message || "Report could not be loaded.");
+  }
+}
+
+if (reportRefresh) {
+  reportRefresh.addEventListener("click", () => loadReport());
+}
 if (storedToken() || fragmentToken) {
   loadHistory();
 }
@@ -307,6 +375,23 @@ function render(payload) {
       list.append(item);
     });
     text("#fix-suggestion-note", suggestion ? suggestion.note : "");
+  }
+
+  const memory = decision.incident_memory || null;
+  const memoryBlock = document.querySelector("#incident-memory-block");
+  if (memoryBlock) {
+    memoryBlock.hidden = !memory;
+    if (memory) {
+      const names = Array.isArray(memory.matched_evidence_names)
+        ? memory.matched_evidence_names.join(", ") : "";
+      text("#incident-memory-summary",
+        `Diagnosed ${memory.count} time(s) before` +
+        (names ? ` (matched: ${names})` : "") +
+        (memory.last_seen ? `; last ${String(memory.last_seen).slice(0, 10)}.` : "."));
+      text("#incident-memory-resolution",
+        memory.last_resolution
+          ? `Last resolution: ${memory.last_resolution}` : "");
+    }
   }
 
   const aiContent = document.querySelector("#ai-content");

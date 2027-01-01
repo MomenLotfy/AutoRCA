@@ -5,7 +5,7 @@
 <header class="masthead"><div class="masthead__identity"><span class="mark">Auto<b>RCA</b></span><span class="masthead__note">Evidence-based root cause analysis</span></div><p class="masthead__policy">The rule engine decides. The model only explains.</p></header>
 <section class="intro"><p class="eyebrow">REAL INCIDENT INPUT</p><h1>Read one failure from its own evidence.</h1>
 <p class="lede">Point AutoRCA at a repository and the evidence the failure left behind. The deterministic engine decides the root cause — or abstains when the evidence is not enough.</p>
-<div class="chips"><span>engine decides</span><span>evidence justifies</span><span>LLM only explains</span><span>insufficient evidence → abstain</span></div></section>
+<div class="chips"><span>engine decides</span><span>evidence justifies</span><span>LLM only explains</span><span>insufficient evidence → abstain</span><span>fix suggestion, human approves</span><span>incident memory</span><span>diagnosis metrics</span></div></section>
 <main class="layout">
 <form id="analysis-form" class="card form" novalidate>
 <div class="form__head"><h2>New analysis</h2><span class="form__route">POST /api/analyze</span></div>
@@ -50,7 +50,7 @@
 <p class="meter-note">Confidence is the matched rule's weight (rule weight, not a probability).</p>
 <p class="root-cause" id="root-cause">—</p>
 <div class="metrics"><div><span>SEVERITY</span><strong id="severity">—</strong></div><div><span>COMMIT</span><strong id="commit-sha">—</strong></div><div><span>REPOSITORY</span><strong id="repository">—</strong></div></div>
-<div class="evidence-block"><p class="eyebrow">◉ Evidence</p><div id="evidence-list" class="evidence-list timeline"></div></div><div class="evidence-block" id="fix-suggestion-block" hidden><p class="eyebrow">Fix suggestion (approve before applying)</p><ol id="fix-suggestion-steps"></ol><p class="meter-note" id="fix-suggestion-note"></p></div></article>
+<div class="evidence-block"><p class="eyebrow">◉ Evidence</p><div id="evidence-list" class="evidence-list timeline"></div></div><div class="evidence-block" id="fix-suggestion-block" hidden><p class="eyebrow">Fix suggestion (approve before applying)</p><ol id="fix-suggestion-steps"></ol><p class="meter-note" id="fix-suggestion-note"></p></div><div class="evidence-block" id="incident-memory-block" hidden><p class="eyebrow">Seen before (incident memory)</p><p id="incident-memory-summary"></p><p class="meter-note" id="incident-memory-resolution"></p></div></article>
 <article class="panel"><header class="panel__head"><div><p class="eyebrow">MODEL EXPLANATION</p><h2 id="ai-heading">What happened, and what to do</h2></div></header>
 <div id="ai-content" class="ai-grid"><div class="ai-copy"><p id="explanation">—</p><p id="reasoning" class="reasoning"></p></div>
 <div class="fix-card"><p class="eyebrow">RECOMMENDED FIX</p><h3 id="fix-description">—</h3><ol id="fix-steps"></ol></div></div>
@@ -59,6 +59,12 @@
 <p id="llm-error" class="ai-unavailable__reason"></p></div>
 <p class="decision-note">○ The decision above is the engine's. This explanation only puts it into words — it cannot change the verdict.</p></article>
 </section>
+<section id="report" class="panel" aria-label="Diagnosis report — aggregate metrics only">
+<header class="panel__head"><div><p class="eyebrow">DIAGNOSIS REPORT</p><h2>Diagnosis report</h2></div>
+<button type="button" id="report-refresh">Refresh report</button></header>
+<p class="field__hint">Opt-in on the server (AUTORCA_METRICS_DIR). Aggregate counts only; raw evidence is never recorded. Estimated time saved appears only with an owner-configured baseline and is labeled an estimate.</p>
+<p id="report-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="report-summary" class="evidence-list"></div></section>
 <section id="history" class="panel" aria-label="Investigation history — raw evidence is never stored">
 <header class="panel__head"><div><p class="eyebrow">HISTORY</p><h2>Investigation history</h2></div>
 <button type="button" id="history-refresh">Refresh history</button></header>

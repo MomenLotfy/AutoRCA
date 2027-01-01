@@ -137,6 +137,46 @@ or high drift fail a CI gate (exit 1). Full contract and scope
 limits: [docs/DRIFT.md](docs/DRIFT.md). Sample pair:
 `examples/drift-declared.yaml` vs `examples/drift-actual.yaml`.
 
+### Beyond the diagnosis
+
+Everything below is opt-in and off by default; none of it changes
+the deterministic decision.
+
+- **Fix suggestion** — every diagnosed report (text, JSON, bundle,
+  web, PR comment) carries deterministic, evidence-specific fix
+  steps. `--suggest-fix` adds patch-like guidance with explicit
+  placeholder values only where that is safe. A human must approve
+  before applying anything; AutoRCA never applies a fix, and an
+  abstention carries no suggestion.
+- **PR diagnosis comment** — the GitHub Action input
+  `comment-on-pr: "true"` (default off) posts one self-updating
+  comment on the pull request with the root cause or the honest
+  abstention, evidence, rule weight, fix steps, and next step.
+  It needs `pull-requests: write` on that job; outside a PR it is
+  a no-op, and a comment failure never masks the diagnosis.
+- **Diagnosis metrics and report** — with `AUTORCA_METRICS_DIR`
+  set, each analysis records one whitelisted line (time, duration,
+  outcome, failure type, source kinds, environment; no raw
+  evidence). `autorca report [--days N]` aggregates counts,
+  diagnosis/abstention rates, median duration, top failure types,
+  and recurring failure types (diagnosed at least twice, with
+  trend and fix steps). Estimated time saved appears only with an
+  owner-configured `--baseline-minutes` and is labeled an estimate,
+  never a measurement. The web UI shows the same summary when
+  metrics are enabled.
+- **Incident memory** — with `AUTORCA_MEMORY_DIR` set, each
+  diagnosed incident records a whitelisted fingerprint (failure
+  type, source kinds, environment, key evidence names only) plus
+  an optional owner resolution (`--resolution "..."` or
+  `autorca remember`). A later diagnosis with the same failure
+  type and an overlapping evidence name reports how many times it
+  was seen before and the last recorded resolution — in the CLI
+  report, JSON, PR comment, and web UI. No match or abstention:
+  nothing is claimed.
+- **Auto-collect** — `autorca ci <run-id|url>` and
+  `autorca k8s <pod>` fetch the evidence read-only (via your `gh`
+  / `kubectl`) and diagnose it in one command.
+
 ### Example
 
 Real recorded incident from the evaluation corpus (a Node pod that
@@ -183,7 +223,12 @@ AUTORCA_ALLOWED_ROOTS=/path/to/evidence python3 web_app.py
 
 In the UI you point at evidence files by path or upload them
 (in-memory only, never written to disk); the repo field is optional
-when evidence files are supplied. Investigation history is opt-in
+when evidence files are supplied. The decision panel shows the
+evidence, the deterministic fix suggestion, and — when incident
+memory is enabled — whether this failure was seen before and its
+last recorded resolution. A diagnosis-report panel summarizes the
+opt-in metrics (counts, rates, top and recurring failure types)
+when `AUTORCA_METRICS_DIR` is set. Investigation history is opt-in
 (`AUTORCA_HISTORY_DIR`), stores redacted summaries only, and is off by
 default. Operating it — token sources and rotation, limits,
 troubleshooting — is covered in [docs/RUNBOOK.md](docs/RUNBOOK.md).
@@ -229,6 +274,8 @@ The variables you are most likely to meet; the full list is in
 | `AUTORCA_ALLOWED_ROOTS` | **Mandatory for the web server**: colon-separated existing directories; any path outside them is refused. |
 | `AUTORCA_WEB_TOKEN` / `AUTORCA_WEB_TOKEN_FILE` | Web access token, explicit or from a `0600` file; otherwise one is generated to a `0600` file and only its path is printed. |
 | `AUTORCA_HISTORY_DIR` | Opt-in redacted investigation history (last 200 records). |
+| `AUTORCA_METRICS_DIR` | Opt-in local diagnosis metrics for `autorca report` (whitelisted fields only). |
+| `AUTORCA_MEMORY_DIR` | Opt-in local incident memory: seen-before count and last resolution. |
 | `AUTORCA_MAX_FILE_BYTES` | Per-file read cap (default 8 MiB, hard ceiling 64 MiB). |
 | `AUTORCA_LLM_MODEL` / `AUTORCA_LLM_API_KEY` / `AUTORCA_LLM_BASE_URL` | Optional LLM explanation (`--llm`); OpenAI-compatible gateways supported. |
 

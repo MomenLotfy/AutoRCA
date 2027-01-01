@@ -807,6 +807,30 @@ def _record_metrics(result, sources, environment, duration_ms) -> None:
         LOG.warning("metrics not recorded type=%s", type(exc).__name__)
 
 
+def _incident_memory(result, sources, environment):
+    """Opt-in incident memory (AUTORCA_MEMORY_DIR); best-effort.
+
+    Returns the seen-before summary or None (memory off, abstention,
+    or no match: nothing is claimed). Failure warns, never masks.
+    Whitelist enforced in reporting.incident_memory: failure type,
+    source kinds, environment, key evidence names only.
+    """
+    from reporting.incident_memory import record_and_match
+    from reporting.metrics import ENVIRONMENTS
+
+    try:
+        return record_and_match(
+            result,
+            source_kinds=list(sources),
+            environment=(environment if environment in ENVIRONMENTS
+                         else "local"),
+        )
+    except Exception as exc:  # noqa: BLE001 - diagnosis must survive memory
+        LOG.warning("incident memory not recorded type=%s",
+                    type(exc).__name__)
+        return None
+
+
 def _analyze_incident(
     payload: dict,
     settings: Optional[WebSettings] = None,
@@ -991,6 +1015,10 @@ def _analyze_authorized(
         # Deterministic fix steps (no patch guidance on the web path);
         # None on abstention. Approval required, never auto-applied.
         "fix_suggestion": suggest_fix(result),
+        # Seen-before summary when opt-in incident memory matches;
+        # None when off, abstained, or never seen. Never a claim
+        # without a recorded match.
+        "incident_memory": _incident_memory(result, sources, environment),
         "evidence": result.evidence_list,
         "status": result.decision.status,
         "reason_code": result.decision.reason_code,
@@ -1132,6 +1160,8 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/history" or path.startswith("/api/history/"):
             self._handle_history(path)
+        elif path == "/api/report":
+            self._handle_report()
         elif path == "/":
             self._serve_static("index.html")
         elif path in {"/app.js", "/styles.css"}:
@@ -1206,6 +1236,66 @@ class AutoRCAHandler(BaseHTTPRequestHandler):
         except HistoryError as exc:
             LOG.warning("history read failed type=%s", type(exc).__name__)
             self._send_json({"error": "History could not be read."}, 500)
+
+    def _handle_report(self) -> None:
+        """Token-gated diagnosis-metrics summary. Same check order as
+        history: Host (421), Origin (403), auth (401), rate (429).
+        Aggregate counts only; no raw evidence exists in metrics."""
+        if not self._host_allowed():
+            self._send_json({"error": "Unexpected Host header."}, 421)
+            return
+        if not self._origin_allowed():
+            self._send_json(
+                {"error": "Cross-origin requests are not allowed."}, 403
+            )
+            return
+        settings = self.settings
+        if not token_matches(self._provided_token(), settings):
+            self._send_json(
+                {"error": "This server requires an access token. Open the URL printed at startup, or paste the token from the token file."},
+                401,
+                extra_headers={"WWW-Authenticate": 'Bearer <redacted>"AutoRCA"'},
+            )
+            return
+        allowed, retry_after = self.limiter.hit(
+            f"report:{self.client_address[0] if self.client_address else 'unknown'}",
+            settings.rate_limit,
+            settings.rate_window_seconds,
+        )
+        if not allowed:
+            self._send_json(
+                {"error": "Too many requests from this client. Wait a moment and try again."},
+                429,
+                extra_headers={"Retry-After": str(int(retry_after) + 1)},
+            )
+            return
+        from reporting.metrics import (
+            MetricsError, MetricsStore, aggregate,
+            baseline_minutes_from_env, metrics_dir_from_env,
+        )
+
+        try:
+            directory = metrics_dir_from_env()
+        except MetricsError:
+            directory = None
+        if directory is None:
+            self._send_json(
+                {"error": "Diagnosis metrics are not enabled on this server."},
+                404,
+            )
+            return
+        try:
+            records = MetricsStore(directory).list_records()
+            baseline = baseline_minutes_from_env()
+            report = aggregate(records, baseline_minutes=baseline)
+        except Exception as exc:  # noqa: BLE001 - summary must not leak paths
+            LOG.warning("report read failed type=%s", type(exc).__name__)
+            self._send_json({"error": "Diagnosis report could not be read."}, 500)
+            return
+        self._send_json(
+            redact_structure({"metrics_enabled": True, "report": report}),
+            200,
+        )
 
     def do_POST(self) -> None:
         if urlparse(self.path).path != "/api/analyze":
