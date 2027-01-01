@@ -127,6 +127,25 @@ when you configure a baseline with --baseline-minutes N or
 AUTORCA_METRICS_BASELINE_MINUTES, and is always labeled an estimate,
 never a measurement.
 
+## Incident memory
+
+Opt-in and local only. Set AUTORCA_MEMORY_DIR to an absolute
+directory and each diagnosed single-incident analysis records a
+fingerprint: failure type, source kinds, environment, and key
+evidence names only (for example the missing variable name) — never
+raw evidence, paths, or secret values. Record what fixed it, either
+at analysis time or afterwards:
+
+    autorca analyze ... --resolution "restored the variable from the vault"
+    autorca remember --resolution "restored the variable from the vault"
+
+The note is redacted before storage. When a later diagnosis has the
+same failure type and an overlapping evidence name, the report (text,
+JSON, and the PR comment) says how many times it was seen before and
+the last recorded resolution. No match or an abstention claims
+nothing, and an abstention records nothing. Unset means off: no file,
+no behavior change.
+
 ## Automatic evidence collection
 
     autorca k8s <pod> -n <namespace> [--context C] [--out DIR]

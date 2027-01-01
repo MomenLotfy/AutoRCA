@@ -10,6 +10,15 @@ report schema and corpus schema are versioned separately.
 
 ### Added
 
+- Incident memory (opt-in, AUTORCA_MEMORY_DIR): diagnosed
+  single-incident analyses record a whitelisted fingerprint
+  (failure type, source kinds, environment, key evidence names
+  only) plus an optional redacted owner resolution
+  (`analyze --resolution` or `autorca remember`). A later diagnosis
+  with the same failure type and an overlapping evidence name
+  reports seen-before count and last resolution in text, JSON and
+  PR-comment reports; no match or an abstention claims nothing.
+  Diagnosis rules, corpus, and baseline are untouched.
 - Pre-deploy drift detection: `autorca drift` compares declared
   config (Kubernetes manifests or compose) with actual runtime
   state (saved snapshot, docker inspect output, or read-only

@@ -144,6 +144,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--format", choices=["text", "json"], default="text", help="Report format.")
     analyze.add_argument("--suggest-fix", action="store_true",
                          help="Include patch-like fix guidance with placeholder values only; never applied automatically.")
+    analyze.add_argument("--resolution", default=None, metavar="TEXT",
+                         help="Resolution note stored with this incident in opt-in incident memory (AUTORCA_MEMORY_DIR); redacted before storage.")
     report = subparsers.add_parser(
         "report", help="Aggregate opt-in diagnosis metrics.")
     report.add_argument("--days", type=int, default=None,
@@ -153,6 +155,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
                              "enables the labeled time-saved estimate.")
     report.add_argument("--format", choices=["text", "json", "markdown"],
                         default="text", help="Report format.")
+    remember = subparsers.add_parser(
+        "remember",
+        help="Attach a resolution note to the most recent incident "
+             "in opt-in incident memory.")
+    remember.add_argument("--resolution", required=True, metavar="TEXT",
+                          help="What fixed it; redacted before storage.")
+    remember.add_argument("--failure-type", default=None, metavar="FTnnn",
+                          help="Attach to the most recent incident of "
+                               "this failure type instead.")
     analyze.add_argument(
         "--llm",
         action="store_true",
@@ -384,6 +395,7 @@ def run_analyze(args: argparse.Namespace) -> int:
             )
             _record_metrics(args, result, sources,
                             (time.perf_counter() - started) * 1000)
+            incident_memory = _record_incident_memory(args, result, sources)
 
             if args.llm:
                 if not result.decision.diagnosed:
@@ -448,6 +460,7 @@ def run_analyze(args: argparse.Namespace) -> int:
                 document = build_json_report(
                     result, confidence, pipeline._taxonomy_index, pipeline._rules_config.fix_hints,
                     suggest_fix_patch=args.suggest_fix,
+                    incident_memory=incident_memory,
                 )
                 print(json.dumps(document, ensure_ascii=False, indent=2))
                 return result.decision.exit_code
@@ -459,6 +472,7 @@ def run_analyze(args: argparse.Namespace) -> int:
             report = renderer.render(
                 result, commit_sha=commit_sha, confidence=confidence, severity=severity,
                 suggest_fix_patch=args.suggest_fix,
+                incident_memory=incident_memory,
             )
 
             print(report)
@@ -524,6 +538,36 @@ def _record_bundle_metrics(args, bundle, report, duration_ms) -> None:
     )
 
 
+def _record_incident_memory(args, result, sources):
+    """Opt-in incident memory; failure warns, never masks diagnosis."""
+    from reporting.incident_memory import MemoryError, record_and_match
+    try:
+        return record_and_match(
+            result, source_kinds=list(sources),
+            environment=args.environment,
+            resolution=getattr(args, "resolution", None))
+    except MemoryError as e:  # messages are path-free by construction
+        _print_error(f"[warning] incident memory not recorded: {e}")
+    except Exception as e:  # noqa: BLE001 - diagnosis/exit code must survive
+        _print_error(
+            f"[warning] incident memory not recorded ({type(e).__name__})")
+    return None
+
+
+def run_remember(args: argparse.Namespace) -> int:
+    from reporting.incident_memory import MemoryError, remember_resolution
+    try:
+        record = remember_resolution(
+            args.resolution, failure_type_id=args.failure_type)
+    except MemoryError as e:
+        _print_error(f"[error] {e}")
+        return 1
+    names = ", ".join(record["evidence_names"]) or "no key names"
+    print(f"Resolution recorded for {record['failure_type_id']} "
+          f"({names}, {record['ts'][:10]}).")
+    return 0
+
+
 def run_report(args: argparse.Namespace) -> int:
     from reporting.metrics import (
         MetricsError, MetricsStore, aggregate, baseline_minutes_from_env,
@@ -573,6 +617,9 @@ def main(argv=None) -> int:
 
     if args.command == "report":
         return run_report(args)
+
+    if args.command == "remember":
+        return run_remember(args)
 
     if args.command == "analyze":
         try:

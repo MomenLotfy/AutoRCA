@@ -15,7 +15,7 @@ SCHEMA_VERSION = 1
 
 
 def build_json_report(result, confidence, taxonomy, fix_hints,
-                      suggest_fix_patch=False) -> dict:
+                      suggest_fix_patch=False, incident_memory=None) -> dict:
     decision, selected = result.decision, result.selected
     lines = {o.id: o.location.line for o in result.observations}
     root_cause = None
@@ -67,5 +67,6 @@ def build_json_report(result, confidence, taxonomy, fix_hints,
         "missing_evidence": missing_evidence(result),
         "next_steps": [redact_text(step) for step in next_steps(result, fix_hints)],
         "fix_suggestion": suggest_fix(result, include_patch=suggest_fix_patch),
+        "incident_memory": incident_memory,
         "extraction": [dict(item) for item in result.extraction],
     }

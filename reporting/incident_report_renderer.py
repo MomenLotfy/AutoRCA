@@ -79,6 +79,7 @@ class IncidentReportRenderer:
         confidence: Optional[float] = None,
         severity: Optional[str] = None,
         suggest_fix_patch: bool = False,
+        incident_memory: Optional[dict] = None,
     ) -> str:
         if result.selected is None:
             body = self._render_no_root_cause(result)
@@ -89,6 +90,7 @@ class IncidentReportRenderer:
                 confidence=confidence,
                 severity=severity,
                 suggest_fix_patch=suggest_fix_patch,
+                incident_memory=incident_memory,
             )
         extraction = self._render_extraction(result)
         return redact_text(f"{body}\n\n{extraction}" if extraction else body)
@@ -207,6 +209,7 @@ class IncidentReportRenderer:
         confidence: Optional[float],
         severity: Optional[str] = None,
         suggest_fix_patch: bool = False,
+        incident_memory: Optional[dict] = None,
     ) -> str:
         selected: Hypothesis = result.selected
         evidence_by_id = {e["id"]: e for e in result.evidence_list}
@@ -268,6 +271,18 @@ class IncidentReportRenderer:
                 lines += ["", "  Patch-like guidance (placeholder values only):"]
                 lines += [f"    {line}" for line in suggestion["patch_guidance"].splitlines()]
             lines.append(f"  {suggestion['note']}")
+
+        if incident_memory:
+            names = ", ".join(
+                incident_memory.get("matched_evidence_names") or [])
+            lines += ["", "Seen Before (incident memory):",
+                      f"  This failure was diagnosed "
+                      f"{incident_memory['count']} time(s) before "
+                      f"(matched: {names}; last "
+                      f"{str(incident_memory.get('last_seen') or '')[:10]})."]
+            if incident_memory.get("last_resolution"):
+                lines.append(
+                    f"  Last resolution: {incident_memory['last_resolution']}")
 
         lines += ["", "Next Step:"]
         for step in next_steps(result, self._fix_hints):
