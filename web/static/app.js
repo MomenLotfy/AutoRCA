@@ -552,3 +552,30 @@ function render(payload) {
   results.hidden = false;
   results.scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+// Scenario tabs: presentation only, same fields and endpoints.
+(function () {
+  const tabs = [...document.querySelectorAll(".tab[data-tab]")];
+  if (!tabs.length) return;
+  const panels = tabs.map((tab) => document.querySelector(`#panel-${tab.dataset.tab}`));
+  function select(tab, focus) {
+    tabs.forEach((item, index) => {
+      const active = item === tab;
+      item.setAttribute("aria-selected", active ? "true" : "false");
+      item.tabIndex = active ? 0 : -1;
+      if (panels[index]) panels[index].hidden = !active;
+    });
+    if (focus) tab.focus();
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => select(tab, false));
+    tab.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      if (event.key === "Home") next = tabs[0];
+      if (event.key === "End") next = tabs[tabs.length - 1];
+      if (next) { event.preventDefault(); select(next, true); }
+    });
+  });
+})();

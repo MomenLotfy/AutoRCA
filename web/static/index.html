@@ -4,30 +4,46 @@
 <body><div class="page">
 <header class="masthead"><div class="masthead__identity"><span class="mark">Auto<b>RCA</b></span><span class="masthead__note">Evidence-based root cause analysis</span></div><p class="masthead__policy">The rule engine decides. The model only explains.</p></header>
 <section class="intro"><p class="eyebrow">REAL INCIDENT INPUT</p><h1>Read one failure from its own evidence.</h1>
-<p class="lede">Point AutoRCA at a repository and the evidence the failure left behind. The deterministic engine decides the root cause — or abstains when the evidence is not enough.</p>
+<p class="lede">Pick a scenario below. AutoRCA collects the evidence, the deterministic engine decides the root cause — or abstains when the evidence is not enough.</p>
 <div class="chips"><span>engine decides</span><span>evidence justifies</span><span>LLM only explains</span><span>insufficient evidence → abstain</span><span>fix suggestion, human approves</span><span>incident memory</span><span>diagnosis metrics</span></div></section>
 <main class="layout">
 <form id="analysis-form" class="card form" novalidate>
 <div class="form__head"><h2>New analysis</h2><span class="form__route">POST /api/analyze</span></div>
+<label class="field field--token"><span class="field__label">Access token (required)</span>
+<input name="token" type="password" placeholder="Only when the server asks for one" autocomplete="off">
+<span class="field__hint">Required. Open the page as <code>/#t=&lt;token&gt;</code> to fill this in automatically.</span></label>
+<div class="tablist" role="tablist" aria-label="Analysis scenarios">
+<button type="button" class="tab" role="tab" id="tab-auto" data-tab="auto" aria-controls="panel-auto" aria-selected="true">Auto</button>
+<button type="button" class="tab" role="tab" id="tab-github" data-tab="github" aria-controls="panel-github" aria-selected="false" tabindex="-1">GitHub</button>
+<button type="button" class="tab" role="tab" id="tab-manual" data-tab="manual" aria-controls="panel-manual" aria-selected="false" tabindex="-1">Manual evidence</button>
+<button type="button" class="tab" role="tab" id="tab-report" data-tab="report" aria-controls="panel-report" aria-selected="false" tabindex="-1">Report &amp; history</button>
+</div>
+<section class="tab-panel" role="tabpanel" id="panel-auto" aria-labelledby="tab-auto">
 <p class="eyebrow sources-label">AUTO ANALYZE — ONE CLICK</p>
 <p class="field__hint">Enter a local repository path or owner/repository. AutoRCA collects GitHub, Docker, Kubernetes and local evidence automatically and reports each source honestly.</p>
+<div class="scenarios"><span>Local repo on this machine</span><span>owner/repository on GitHub</span><span>Latest failure, found for you</span></div>
 <label class="field"><span class="field__label">Repository</span>
 <input name="auto_target" placeholder="~/Desktop/AutoRCA or owner/repository" autocomplete="off" spellcheck="false"></label>
-<div class="field-row"><button type="button" id="auto-analyze">Auto Analyze</button></div>
+<button type="button" id="auto-analyze" class="btn-primary">Auto Analyze</button>
 <p id="auto-status" class="status" role="status" aria-live="polite" hidden></p>
-<div id="auto-sources" class="evidence-list"></div>
-<p class="eyebrow sources-label">ADVANCED / MANUAL</p>
+<div id="auto-sources" class="evidence-list sources-cards"></div>
+</section>
+<section class="tab-panel" role="tabpanel" id="panel-github" aria-labelledby="tab-github" hidden>
 <p class="eyebrow sources-label">GITHUB ACTIONS — FASTEST WAY</p>
 <p class="field__hint">Uses this machine's <code>gh</code> login, read-only. No GitHub token is entered, read, or stored here.</p>
+<div class="scenarios"><span>List recent failed runs</span><span>Paste a run URL</span><span>Diagnose one run</span></div>
 <label class="field"><span class="field__label">GitHub repository</span>
 <input name="github_repo" placeholder="owner/repository" autocomplete="off" spellcheck="false"></label>
 <label class="field"><span class="field__label">Run URL or run id</span>
 <input name="github_run" placeholder="github.com/owner/repository/actions/runs/123456" autocomplete="off" spellcheck="false"></label>
-<div class="field-row"><button type="button" id="github-list">List recent failed runs</button>
-<button type="button" id="github-diagnose">Diagnose this run</button></div>
+<div class="field-row"><button type="button" id="github-list" class="btn-secondary">List recent failed runs</button>
+<button type="button" id="github-diagnose" class="btn-secondary">Diagnose this run</button></div>
 <p id="github-status" class="status" role="status" aria-live="polite" hidden></p>
-<div id="github-runs" class="evidence-list"></div>
+<div id="github-runs" class="evidence-list sources-cards"></div>
+</section>
+<section class="tab-panel" role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" hidden>
 <p class="eyebrow sources-label">LOCAL REPOSITORY / EVIDENCE FILES</p>
+<div class="scenarios"><span>Server path under an allowed root</span><span>Upload, kept in memory</span><span>Evidence only, no repo</span></div>
 <label class="field"><span class="field__label">Repository path <em>(optional if evidence files given)</em></span>
 <input name="repo" placeholder="~/Desktop/AutoRCA" autocomplete="off" spellcheck="false">
 <span class="field__hint">Must be under an allowed root. Evidence-only runs work without it.</span></label>
@@ -45,12 +61,23 @@
 <div class="source"><div class="source__head"><span class="source__name">docker_events</span><span class="source__sub">Docker daemon events</span><label class="upload">Upload<input name="docker_events_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="docker_events" placeholder="/path/to/docker-events.log" autocomplete="off" spellcheck="false" aria-label="Docker events path"></div>
 <div class="source"><div class="source__head"><span class="source__name">kernel_log</span><span class="source__sub">Kernel log (dmesg)</span><label class="upload">Upload<input name="kernel_log_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="kernel_log" placeholder="/path/to/kernel.log" autocomplete="off" spellcheck="false" aria-label="Kernel log path"></div>
 <div class="source"><div class="source__head"><span class="source__name">test_output</span><span class="source__sub">Test runner output</span><label class="upload">Upload<input name="test_output_file" type="file" accept=".txt,.log,.json,text/plain,application/json" hidden></label></div><input class="source__path" name="test_output" placeholder="/path/to/pytest-output.txt" autocomplete="off" spellcheck="false" aria-label="Test output path"></div>
-
-<label class="field"><span class="field__label">Access token (required)</span>
-<input name="token" type="password" placeholder="Only when the server asks for one" autocomplete="off">
-<span class="field__hint">Required. Open the page as <code>/#t=&lt;token&gt;</code> to fill this in automatically.</span></label>
 <label class="check"><input type="checkbox" name="no_diff"><span>Skip the Git diff and read only the logs</span></label>
 <button type="submit" id="submit-button">▶&nbsp; Run analysis</button>
+</section>
+<section class="tab-panel" role="tabpanel" id="panel-report" aria-labelledby="tab-report" hidden>
+<section id="report" class="panel panel--nested" aria-label="Diagnosis report — aggregate metrics only">
+<header class="panel__head"><div><p class="eyebrow">DIAGNOSIS REPORT</p><h2>Diagnosis report</h2></div>
+<button type="button" id="report-refresh" class="btn-secondary">Refresh report</button></header>
+<p class="field__hint">Opt-in on the server (AUTORCA_METRICS_DIR). Aggregate counts only; raw evidence is never recorded. Estimated time saved appears only with an owner-configured baseline and is labeled an estimate.</p>
+<p id="report-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="report-summary" class="evidence-list sources-cards"></div></section>
+<section id="history" class="panel panel--nested" aria-label="Investigation history — raw evidence is never stored">
+<header class="panel__head"><div><p class="eyebrow">HISTORY</p><h2>Investigation history</h2></div>
+<button type="button" id="history-refresh" class="btn-secondary">Refresh history</button></header>
+<p class="field__hint">Opt-in on the server (AUTORCA_HISTORY_DIR). Only redacted summaries are stored; raw logs, paths and tokens never are.</p>
+<p id="history-status" class="status" role="status" aria-live="polite" hidden></p>
+<div id="history-list" class="evidence-list"></div><pre id="history-detail" class="reasoning" hidden></pre></section>
+</section>
 <p id="status" class="status" role="status" aria-live="polite" hidden></p>
 <div id="skeleton" class="skeleton" hidden aria-hidden="true"><span></span><span></span><span></span></div>
 </form>
@@ -68,9 +95,9 @@
 <div class="meter" aria-hidden="true"><span id="confidence-meter"></span></div>
 <p class="meter-note">Confidence is the matched rule's weight (rule weight, not a probability).</p>
 <p class="root-cause" id="root-cause">—</p>
-<div class="evidence-block" id="abstention-block" hidden><p class="eyebrow">Why no root cause was named</p><p id="abstention-summary"></p><div id="abstention-sources" class="evidence-list"></div><p class="meter-note">Abstaining is a deliberate result: a wrong diagnosis is worse than none. Add stronger evidence with the manual fields, or check a different failed run.</p></div>
+<div class="evidence-block abstention" id="abstention-block" hidden><p class="eyebrow">Why no root cause was named</p><p id="abstention-summary"></p><div id="abstention-sources" class="evidence-list sources-cards"></div><p class="meter-note">Abstaining is a deliberate result: a wrong diagnosis is worse than none. Add stronger evidence with the manual fields, or check a different failed run.</p></div>
 <div class="metrics"><div><span>SEVERITY</span><strong id="severity">—</strong></div><div><span>COMMIT</span><strong id="commit-sha">—</strong></div><div><span>REPOSITORY</span><strong id="repository">—</strong></div></div>
-<div class="evidence-block"><p class="eyebrow">◉ Evidence</p><div id="evidence-list" class="evidence-list timeline"></div></div><div class="evidence-block" id="fix-suggestion-block" hidden><p class="eyebrow">Fix suggestion (approve before applying)</p><ol id="fix-suggestion-steps"></ol><p class="meter-note" id="fix-suggestion-note"></p></div><div class="evidence-block" id="incident-memory-block" hidden><p class="eyebrow">Seen before (incident memory)</p><p id="incident-memory-summary"></p><p class="meter-note" id="incident-memory-resolution"></p></div></article>
+<div class="evidence-block"><p class="eyebrow">◉ Evidence</p><div id="evidence-list" class="evidence-list timeline"></div></div><div class="evidence-block fix-suggestion" id="fix-suggestion-block" hidden><p class="eyebrow">Fix suggestion (approve before applying)</p><ol id="fix-suggestion-steps"></ol><p class="meter-note" id="fix-suggestion-note"></p></div><div class="evidence-block seen-before" id="incident-memory-block" hidden><p class="eyebrow">Seen before (incident memory)</p><p id="incident-memory-summary"></p><p class="meter-note" id="incident-memory-resolution"></p></div></article>
 <article class="panel"><header class="panel__head"><div><p class="eyebrow">MODEL EXPLANATION</p><h2 id="ai-heading">What happened, and what to do</h2></div></header>
 <div id="ai-content" class="ai-grid"><div class="ai-copy"><p id="explanation">—</p><p id="reasoning" class="reasoning"></p></div>
 <div class="fix-card"><p class="eyebrow">RECOMMENDED FIX</p><h3 id="fix-description">—</h3><ol id="fix-steps"></ol></div></div>
@@ -79,18 +106,6 @@
 <p id="llm-error" class="ai-unavailable__reason"></p></div>
 <p class="decision-note">○ The decision above is the engine's. This explanation only puts it into words — it cannot change the verdict.</p></article>
 </section>
-<section id="report" class="panel" aria-label="Diagnosis report — aggregate metrics only">
-<header class="panel__head"><div><p class="eyebrow">DIAGNOSIS REPORT</p><h2>Diagnosis report</h2></div>
-<button type="button" id="report-refresh">Refresh report</button></header>
-<p class="field__hint">Opt-in on the server (AUTORCA_METRICS_DIR). Aggregate counts only; raw evidence is never recorded. Estimated time saved appears only with an owner-configured baseline and is labeled an estimate.</p>
-<p id="report-status" class="status" role="status" aria-live="polite" hidden></p>
-<div id="report-summary" class="evidence-list"></div></section>
-<section id="history" class="panel" aria-label="Investigation history — raw evidence is never stored">
-<header class="panel__head"><div><p class="eyebrow">HISTORY</p><h2>Investigation history</h2></div>
-<button type="button" id="history-refresh">Refresh history</button></header>
-<p class="field__hint">Opt-in on the server (AUTORCA_HISTORY_DIR). Only redacted summaries are stored; raw logs, paths and tokens never are.</p>
-<p id="history-status" class="status" role="status" aria-live="polite" hidden></p>
-<div id="history-list" class="evidence-list"></div><pre id="history-detail" class="reasoning" hidden></pre></section>
 </div></main>
 <footer><span>AutoRCA reads local files or uploaded evidence held in memory. Nothing is pushed to your repository.</span>
 <span>Analysis id <span id="footer-analysis-id">—</span></span></footer>
