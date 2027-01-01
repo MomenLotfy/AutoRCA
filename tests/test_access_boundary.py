@@ -43,7 +43,7 @@ ALLOWED_PREFIXES = {
 }
 ALLOWED_FILES = {
     "collectors/k8s_collect.py": "read-only kubectl (get, logs) and writes the sanitized evidence",
-    "collectors/ci_collect.py": "read-only gh run view (status, failed logs) and writes the redacted ci_log evidence; no token read or stored",
+    "collectors/ci_collect.py": "read-only gh run view/list (status, failed logs, recent failed runs for the web UI) and writes the redacted ci_log evidence; strict owner/repo/run validation, argv only, no token read or stored",
     "collectors/drift_collect.py": "pre-deploy drift: reads declared/actual files via AccessPolicy only, optional read-only kubectl get (workloads/services as JSON, Secret/ConfigMap existence via -o name so no secret value reaches the process); writes nothing",
     "integrations/run_ci.py": "writes the report and CI outputs only; reads no input",
     "integrations/pr_comment.py": "opt-in PR diagnosis comment only: gh api list/create/update of its own marked comment; token stays in gh environment, never read or stored",
